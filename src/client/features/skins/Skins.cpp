@@ -35,6 +35,7 @@
 #include "shared/game/Game.h"
 #include "shared/lib/core/Core.h"
 #include "shared/lib/memory/Memory.h"
+#include "shared/ui/renderer/Renderer.h"
 
 namespace coop::skins {
 
@@ -45,6 +46,7 @@ constexpr int kFirst = 7, kLast = 288;  // the ordinary people: before them CJ a
 constexpr uintptr_t kClumpOffset = 0xB5F878;  // RpAnimBlendClumpGetData: the plugin's place in a clump
 
 std::vector<Skin> g_list;
+int g_arrivals = 0;     // skin::Arrivals() when the list was made
 size_t g_standard = 0;  // the game's in g_list, the own skins after them
 
 bool CutsceneOn() { return Ref<uint8_t>(0xB5F851) != 0; }  // CCutsceneMgr::ms_running
@@ -160,6 +162,27 @@ void AddPacked() {
     });
     for (auto& row : rows) g_list.push_back(std::move(row.second));
 }
+
+// the player's own, then the other players' here for the session: by category (those without one first), then by name as
+// the list shows it
+void AddOwn() {
+    g_arrivals = skin::Arrivals();
+    auto add = [](const std::vector<std::string>& files, Group group) {
+        size_t from = g_list.size();
+        for (const std::string& file : files) {
+            skin::OwnAbout a = skin::AboutOwn(file);
+            g_list.push_back({0, group, a.label.empty() ? file : a.label, file, a.category, a.portrait});
+        }
+        std::stable_sort(g_list.begin() + (ptrdiff_t)from, g_list.end(), [](const Skin& a, const Skin& b) {
+            return a.pack != b.pack ? a.pack < b.pack : NameBefore(ToLower(a.name), ToLower(b.name));
+        });
+    };
+    add(skin::OwnNames(), OWN);
+    add(skin::Temporary(), PLAYERS);
+}
+
+// a skin as coop.ini names it
+std::string KeyOf(const Skin& s) { return s.file.empty() ? std::to_string(s.model) : s.file + ".dff"; }
 
 void Keep(const std::string& value) {
     Cfg().skin = value;
@@ -343,6 +366,8 @@ public:
     const char* Name() const override { return "Skins"; }
 
     void OnInstallHooks() override {
+        ui::Gfx().SetIcon(ui::kStarIcon, "<svg viewBox=\"0 0 24 24\"><path d=\"M12 1L15.2 8.3L23 9.1L17.1 14.3L18.8 22L12 18L5.2 22L6.9 14.3"
+                                         "L1 9.1L8.8 8.3Z\"/></svg>");
         mem::HookFn(0x5B02A0, &HookCreateCutsceneObject, &g_origCreateCsObject, "CCutsceneMgr::CreateCutsceneObject");
         mem::HookFn(0x5B0390, &HookSetCutsceneAnim, &g_origSetCsAnim, "CCutsceneMgr::SetCutsceneAnim");
         g_origCsPreRender = (PreRenderFn)mem::SwapVTable((void**)0x868A60, 17, (void*)&HookCsPreRender);  // CCutsceneObject
@@ -380,6 +405,8 @@ const char* GroupName(Group g) {
         case SERVICE: return TR("Служба", "Service");
         case PACKS: return TR("Паки", "Packs");
         case OWN: return TR("Свои", "Own");
+        case PLAYERS: return TR("Игроки", "Players");
+        case FAVOURITES: return TR("Избранное", "Favorites");
         default: return "";
     }
 }
@@ -389,7 +416,15 @@ void Rescan() {
     g_list.resize(g_standard);
     skin::OwnNames(true);
     AddPacked();
-    for (const std::string& name : skin::OwnNames()) g_list.push_back({0, OWN, name, name});
+    AddOwn();
+}
+
+bool Refresh() {
+    if (!g_standard || g_arrivals == skin::Arrivals()) return false;
+    g_list.resize(g_standard);
+    AddPacked();
+    AddOwn();
+    return true;
 }
 
 const std::vector<Skin>& List() {
@@ -398,7 +433,7 @@ const std::vector<Skin>& List() {
             if (IsPedModel(m)) g_list.push_back({m, GroupOf(m), NameOf(m)});
         g_standard = g_list.size();
         AddPacked();
-        for (const std::string& name : skin::OwnNames()) g_list.push_back({0, OWN, name, name});
+        AddOwn();
     }
     return g_list;
 }
@@ -406,6 +441,20 @@ const std::vector<Skin>& List() {
 int ModelOf(const Skin& s, std::string* why) { return s.file.empty() ? s.model : skin::OwnModel(s.file, why); }
 
 bool IsChosen(const Skin& s) { return s.file.empty() ? s.model && s.model == StandardChosen() : s.file == OwnChosen(); }
+
+bool IsFavourite(const Skin& s) { return ("|" + Cfg().favouriteSkins + "|").find("|" + KeyOf(s) + "|") != std::string::npos; }
+
+void SetFavourite(const Skin& s, bool on) {
+    std::string key = KeyOf(s), out;
+    for (const std::string& k : Split(Cfg().favouriteSkins, '|'))  // no file name has a |
+        if (!k.empty() && k != key) out += (out.empty() ? "" : "|") + k;
+    if (on) out += (out.empty() ? "" : "|") + key;
+    Cfg().favouriteSkins = out;
+    Ini ini;
+    ini.Load(Cfg().iniPath);
+    ini.Set("player", "favourite_skins", out);
+    ini.Save(Cfg().iniPath);
+}
 
 bool AnyChosen() { return StandardChosen() || !OwnChosen().empty(); }
 

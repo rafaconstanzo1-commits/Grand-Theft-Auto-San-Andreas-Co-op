@@ -28,8 +28,11 @@ void LoadFrom(const std::wstring& dir) {
         if (!LoadLibraryW(path.c_str())) {
             std::wstring error = std::to_wstring(GetLastError());
             // no config of its own here: the language of Windows
-            std::wstring msg = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN
+            WORD lang = PRIMARYLANGID(GetUserDefaultUILanguage());
+            std::wstring msg = lang == LANG_RUSSIAN
                                    ? L"Не удалось загрузить плагин " + name + L" (ошибка " + error + L")."
+                               : lang == LANG_SPANISH
+                                   ? L"No se pudo cargar el plugin " + name + L" (error " + error + L")."
                                    : L"Could not load the plugin " + name + L" (error " + error + L").";
             MessageBoxW(nullptr, msg.c_str(), L"ASI loader", MB_ICONWARNING);
         }

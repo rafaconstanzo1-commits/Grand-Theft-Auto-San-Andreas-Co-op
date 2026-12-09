@@ -15,6 +15,7 @@
 #include "common/lib/log/Log.h"
 #include "common/lib/util/Util.h"
 #include "entities/mission/Mission.h"
+#include "entities/personal-car/PersonalCars.h"
 #include "entities/player/Players.h"
 #include "entities/profile/Profile.h"
 #include "entities/vehicle/Vehicles.h"
@@ -64,6 +65,14 @@ uint64_t g_reloadFadeMs = 0;                       // partner: when the screen b
 SavedSpot g_spot;
 bool g_hasSpot = false;
 
+// getting back in after the connection was lost (Phase::Reconnecting)
+constexpr uint64_t kReconnectMs = 180000;
+uint64_t g_lostMs = 0, g_nextTryMs = 0;
+int g_tries = 0;
+bool g_trying = false;       // a try is under way
+bool g_lostLoading = false;  // it was lost while the world loaded: that load is no game of the player's own choice
+bool g_returning = false;    // partner: it was in the host's world then, and goes back to its place there
+
 void SetPhase(Phase p) {
     g_phase = p;
     g_phaseTime = NowMs();
@@ -71,7 +80,7 @@ void SetPhase(Phase p) {
 
 void Fail(const std::string& why) {
     g_error = why;
-    g_hasSpot = false;  // a reload that failed: its spot is no use to the next world
+    g_hasSpot = g_returning = false;  // a reload that failed: its spot is no use to the next world
     g_pendingWorld.clear();
     LOGW("Flow error: %s", why.c_str());
     ui::TheChat().AddError(why);
@@ -194,6 +203,7 @@ bool StartServerProcess(const std::wstring& worldPath, bool newGame) {
     cmd += cfg.partnerTeleport ? L" --partner-teleport 1" : L" --partner-teleport 0";
     cmd += cfg.sharedLife ? L" --shared-life 1" : L" --shared-life 0";
     cmd += cfg.partnerCheats ? L" --partner-cheats 1" : L" --partner-cheats 0";
+    cmd += cfg.vehicleSpawner ? L" --vehicle-spawner 1" : L" --vehicle-spawner 0";
     cmd += L" --max " + std::to_wstring(cfg.maxPlayers);
 
     if (!g_serverJob) {
@@ -344,7 +354,7 @@ void SaveConnectSettings() {
     Ini ini;
     ini.Load(cfg.iniPath);
     ini.Set("player", "name", cfg.nickname);
-    ini.Set("player", "language", cfg.english ? "en" : "ru");
+    ini.Set("player", "language", cfg.language == SPANISH ? "es" : cfg.language == ENGLISH ? "en" : "ru");
     ini.Set("connect", "mode", cfg.wantsHost ? "host" : "join");  // the menu opens on the same tab next time
     ini.Set("connect", "host", cfg.host);
     ini.SetInt("connect", "port", cfg.port);
@@ -353,14 +363,30 @@ void SaveConnectSettings() {
     ini.SetInt("connect", "partner_teleport", cfg.partnerTeleport);
     ini.SetInt("connect", "shared_life", cfg.sharedLife);
     ini.SetInt("connect", "partner_cheats", cfg.partnerCheats);
+    ini.SetInt("connect", "vehicle_spawner", cfg.vehicleSpawner);
     ini.SetInt("connect", "max_players", cfg.maxPlayers);
+    ini.SetInt("connect", "mod_check", cfg.modCheck);
+    ini.SetInt("connect", "reconnect", cfg.reconnect);
+    ini.Set("skins", "share", cfg.skinShare ? "worn" : "off");
     ini.SetInt("keys", "chat", cfg.chatKey);  // the keys page
     ini.SetInt("keys", "enter_as_passenger", cfg.passengerKey);
     ini.SetInt("keys", "player_list", cfg.playerListKey);
+    ini.SetInt("keys", "skins", cfg.skinsKey);
+    ini.SetInt("keys", "vehicles", cfg.vehiclesKey);
+    ini.SetInt("keys", "emote_wheel", cfg.wheelKey);
+    ini.Set("game", "menu_opacity", Format("%.2f", cfg.menuOpacity));
+    ini.SetInt("game", "party_hud", cfg.partyHud);
+    ini.SetInt("game", "partner_vehicles", cfg.partnerCars);
     ini.SetInt("voice", "push_to_talk_key", cfg.voiceKey);
     ini.SetInt("voice", "enabled", cfg.voiceEnabled);
     ini.SetInt("voice", "always_on", cfg.voiceAlwaysOn);
     ini.SetInt("voice", "toggle", cfg.voiceToggle);
+    ini.Set("voice", "volume", Format("%.2f", cfg.voiceVolume));
+    ini.Set("voice", "mic_gain", Format("%.2f", cfg.micGain));
+    ini.SetInt("voice", "proximity", cfg.voiceProximity);
+    ini.Set("voice", "microphone", cfg.micName);
+    ini.Set("voice", "speakers", cfg.speakerName);
+    ini.Set("voice", "players", cfg.VoicePlayersText());
     // the radar's route switch for those whose coop.ini was made before it had one (a player looked for it, 07.11); only
     // when missing: the file's value is read at the start, an edit made since would be undone
     if (ini.Get("game", "gps").empty()) ini.SetInt("game", "gps", cfg.gps);
@@ -398,6 +424,8 @@ std::string StatusText() {
         case Phase::Playing:
             if (PhoneHost()) return TR("Хост на телефоне, вы в своём мире", "The host is on a phone, you are in your own world");
             return net.IsHost() ? TR("Вы хост", "You are the host") : TR("Вы в мире хоста", "You are in the host's world");
+        case Phase::Reconnecting:
+            return Format(TR("Связь потеряна. Возвращаемся, попытка %d", "Connection lost. Getting back in, try %d"), std::max(g_tries, 1));
     }
     return "";
 }
@@ -496,6 +524,7 @@ std::vector<SaveSlotInfo> ListSaveSlots() {
 void Host(int slot, uint16_t port, const std::string& password) {
     auto& cfg = Cfg();
     g_error.clear();
+    g_returning = false;
     g_isHosting = true;
     g_hostSlot = slot;
     g_port = port;
@@ -532,7 +561,7 @@ void Join(const std::string& hostArg, uint16_t port, const std::string& password
         if (ReadFileBytes(path, data)) host = Trim(std::string(data.begin(), data.end()));
     }
     g_error.clear();
-    g_isHosting = false;
+    g_isHosting = g_returning = false;
     // a code of 0.3.4 or older (12 characters): it was taken for a computer's name, and "the server's address was not
     // found" told the player nothing. That host's version would refuse us anyway.
     if (nat::IsOldInviteCode(host)) {
@@ -567,7 +596,7 @@ void Leave() {
     SaveProfileNow();  // saved every 30 s otherwise: up to that much of the partner's progress was lost on leaving
     Net().Disconnect();
     StopServerProcess();
-    g_isHosting = g_follower = g_prologueWait = g_worldNone = g_progressUpload = g_loadedUpload = g_hasSpot = false;
+    g_isHosting = g_follower = g_prologueWait = g_worldNone = g_progressUpload = g_loadedUpload = g_hasSpot = g_returning = false;
     g_pendingWorld.clear();
     SetPhase(Phase::Idle);
     ui::TheChat().AddSystem(TR("Вы вышли из совместной игры.", "You left the co-op game."));
@@ -609,6 +638,13 @@ const char* ReloadBlocker(bool anyStars) {
     return nullptr;
 }
 
+// A player's personal vehicle comes back by itself (PersonalCars::ComeBack), another player's with that player: brought
+// along with the spot too, it stood there twice
+bool Personal(game::CVehicle* v) {
+    NetVehicle* nv = Vehicles::Instance().Find(v);
+    return cars::IsOurs(v) || (nv && nv->personalOf != 0xFF);
+}
+
 void SaveSpot() {
     game::CPlayerPed* me = game::FindPlayerPed(0);
     game::CVector p = me->GetPosition();
@@ -632,7 +668,7 @@ void SaveSpot() {
     // and a car someone sits in, or the other player's, would stand twice
     game::CVehicle* car = Players::Instance().LastCar();
     NetVehicle* nv = car ? Vehicles::Instance().Find(car) : nullptr;
-    bool empty = car && !car->Driver() && car->NumPassengers() == 0;
+    bool empty = car && !Personal(car) && !car->Driver() && car->NumPassengers() == 0;
     if (empty && car->Status() != 5 && car->Health() >= 250.0f && !(nv && Vehicles::Instance().IsMirror(*nv)) &&
         (car->GetPosition() - p).Length() < 60.0f) {
         game::CVector c = car->GetPosition();
@@ -645,7 +681,78 @@ void SaveSpot() {
     }
     g_hasSpot = true;
 }
+
+// Back in the host's world after a lost connection: where the player stands now, if it can be put there on foot. Driving,
+// it stands beside its car, which comes along; from the air, the water or a train, and dead, it comes next to the host as
+// any newcomer does.
+void SaveSpotOfReturn() {
+    game::CPlayerPed* me = game::FindPlayerPed(0);
+    if (!core::IsPlayerReady() || !me || me->Health() <= 0.0f || me->AttachedTo() || game::Ref<uint8_t>(0xB5F851)) return;
+    game::CVehicle* car = me->InVehicle() ? me->Vehicle() : nullptr;
+    if (!car) {
+        int task = ActivePrimaryTaskType(me);
+        if (task != 0 && std::fabs(me->MoveSpeed().z) > 0.1f) return;  // falling, a parachute
+        return SaveSpot();
+    }
+    int type = car->VehicleSubClass();
+    bool wheels = type == game::VEHICLE_TYPE_AUTOMOBILE || type == game::VEHICLE_TYPE_MTRUCK || type == game::VEHICLE_TYPE_QUAD ||
+                  type == game::VEHICLE_TYPE_BIKE || type == game::VEHICLE_TYPE_BMX;
+    if (!wheels || std::fabs(car->MoveSpeed().z) > 0.15f) return;  // in the air after a jump, or falling
+    SaveSpot();
+    game::CVector c = car->GetPosition();
+    game::CMatrix* m = car->Matrix();
+    if (!Personal(car) && car->Driver() == me && car->NumPassengers() == 0 && car->Status() != 5 && car->Health() >= 250.0f) {
+        g_spot.carModel = car->ModelIndex();
+        g_spot.carX = c.x, g_spot.carY = c.y, g_spot.carZ = c.z;
+        g_spot.carHeading = m ? std::atan2(-m->forward.x, m->forward.y) : 0.0f;
+        g_spot.carHealth = car->Health();
+        memcpy(g_spot.carColors, car->Colors(), 4);
+    }
+    if (m) g_spot.x = c.x - m->right.x * 2.2f, g_spot.y = c.y - m->right.y * 2.2f, g_spot.z = c.z + 0.5f;  // by the driver's door
+}
+
+// The connection was lost, not left: the game goes on and gets back in by itself. A kick, a refusal (the version, the
+// password, the mods) and the host ending its game are no such loss.
+bool BeginReconnect(Phase lostIn) {
+    if (!Cfg().reconnect || Net().GetState() != Session::State::Failed || Net().EndedBy() != Session::End::Lost) return false;
+    if (g_isHosting && !ServerProcessAlive()) return false;
+    g_lostLoading = lostIn == Phase::LoadingWorld;
+    if (!g_isHosting) g_returning = lostIn == Phase::Playing ? !g_prologueWait && !g_follower : g_returning;
+    g_lostMs = NowMs();
+    g_nextTryMs = g_lostMs + 1500;
+    g_tries = 0;
+    g_trying = false;
+    SetPhase(Phase::Reconnecting);
+    ui::TheChat().AddSystem(TR("Возвращаемся в игру. Отменить можно в окне F9.", "Getting back into the game. You can cancel it in the F9 window."));
+    LOGI("The connection was lost in phase %d: reconnecting%s", (int)lostIn, g_returning ? ", back to our place" : "");
+    return true;
+}
+
+void Reconnect() {
+    auto& net = Net();
+    uint64_t now = NowMs();
+    if (g_trying) {
+        if (net.GetState() != Session::State::Failed) return;  // under way; once online, OnOnline takes over
+        g_trying = false;
+        if (net.EndedBy() == Session::End::Refused || net.EndedBy() == Session::End::Closed) return Fail(net.FailReason());
+        // ENet gives up on a silent server by itself, after some 15 s: no long wait on top of that
+        g_nextTryMs = now + std::min(2000 + g_tries * 1000, 6000);
+        LOGI("Reconnecting: try %d failed (%s)", g_tries, net.FailReason().c_str());
+    }
+    if (g_isHosting && !ServerProcessAlive())
+        return Fail(TR("Сервер остановился. Создайте игру заново.", "The server stopped. Create the game again."));
+    if (now - g_lostMs > kReconnectMs)
+        return Fail(TR("Вернуться в игру не удалось. Проверьте интернет и спросите у хоста, идёт ли ещё игра.",
+                       "Could not get back into the game. Check your internet and ask the host whether the game still runs."));
+    if (now < g_nextTryMs || (g_lostLoading && now - g_lostMs < 60000)) return;  // the load first: a world came in the middle of it
+    ++g_tries;
+    g_trying = true;
+    if (g_isHosting) net.Connect("127.0.0.1", g_port, Cfg().nickname, g_password, g_hostToken);
+    else net.Connect(g_hostAddr, g_port, Cfg().nickname, g_password, "");
+}
 }  // namespace
+
+bool Returning() { return g_returning; }
 
 void Update() {
     auto& net = Net();
@@ -662,7 +769,7 @@ void Update() {
     static bool wasOnline = false;
     bool online = net.Online();
     if (online && !wasOnline) OnOnline();
-    if (!online && wasOnline && g_phase != Phase::Idle) {
+    if (!online && wasOnline && g_phase != Phase::Idle && !BeginReconnect(g_phase)) {
         SetPhase(Phase::Idle);
         g_error = net.FailReason();
     }
@@ -705,6 +812,9 @@ void Update() {
                 Fail(TR("Хост так и не прислал мир.", "The host never sent the world."));
             break;
         case Phase::LoadingWorld:
+            break;
+        case Phase::Reconnecting:
+            Reconnect();
             break;
         case Phase::Playing:
             if (!g_pendingWorld.empty() && !net.IsHost()) {
@@ -802,7 +912,7 @@ void OnHostInPrologue() {
     if (Net().IsHost() || g_prologueWait) return;
     g_prologueWait = true;
     g_pendingWorld.clear();  // the old game's progress is no world to load any more
-    g_hasSpot = false;
+    g_hasSpot = g_returning = false;
     g_phaseTime = NowMs();
     ui::TheChat().AddSystem(TR("Хост проходит пролог. Вы появитесь рядом с ним, когда CJ сядет на велосипед.",
                                "The host plays the prologue. You will appear next to them when CJ gets on the bike."));
@@ -813,7 +923,7 @@ void OnNewGameFromHost() {
     ui::TheChat().AddSystem(TR("Хост прошёл пролог. Загружаемся, вы появитесь рядом с ним...",
                                "The host finished the prologue. Loading, you will appear next to them..."));
     g_follower = true;
-    g_prologueWait = false;
+    g_prologueWait = g_returning = false;
     core::StartNewGame();
     SetPhase(Phase::LoadingWorld);
 }
@@ -965,11 +1075,18 @@ void OnWorldReceived(const std::vector<uint8_t>& data, bool progress) {
                       : "Another world of the host came (it loaded a save): loads as soon as nothing holds it");
         return;
     }
+    if (g_returning) SaveSpotOfReturn();
     LoadHostWorld(data);
 }
 
 void OnGameStarted() {
     g_gameStartedAt = NowMs();
+    if (g_phase == Phase::Reconnecting && !Net().Online() && !g_lostLoading) {  // the player loaded a game of its own meanwhile
+        LOGI("Reconnecting: another game was loaded, no more tries");
+        Net().Disconnect();
+        SetPhase(Phase::Idle);
+    }
+    g_lostLoading = g_returning = false;
     g_prologue = g_afterPrologue = g_progressUpload = false;  // another world: its own story, no progress of the one left
     if (g_phase == Phase::LoadingWorld || (Net().Online() && g_phase != Phase::Playing)) SetPhase(Phase::Playing);
     // the host's save carries the host's wanted level: the partner starts without it
@@ -980,6 +1097,8 @@ void OnGameStarted() {
 void OnGameShutdown() {
     if (g_phase == Phase::Playing) SetPhase(Phase::LoadingWorld);
 }
+
+void Refuse(const std::string& why) { Fail(why); }
 
 void OnGameExit() { StopServerProcess(); }
 

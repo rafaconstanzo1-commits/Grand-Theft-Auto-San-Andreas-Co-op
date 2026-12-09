@@ -15,6 +15,9 @@
 
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
+> **Este es un fork de SA:COOP con español, vehículos y aeronaves personales, skins compartidas, reconexión y más.**
+> Qué agrega, con capturas: [docs/FORK.md](docs/FORK.md). Historial de cambios y pruebas: [HISTORIAL.md](HISTORIAL.md).
+
 SA:COOP is a mod for GTA San Andreas that lets two, three or four players go through the story together over the
 network. One player is the host: the game runs on their save, and they start the missions. The others connect to them
 and play in the same world as characters of their own, with their own money, skills and look.
@@ -100,7 +103,8 @@ seen by the other players.
 Each player drives on their own or rides as a passenger with another. On the Shamal and other planes without passenger
 seats, and on helicopters and boats with no seat left, the G key takes you aboard with the driver: on a boat you sit on
 its seats and stand up to shoot in the gun's view (the camera change key), on a plane the first one sits beside the
-pilot, and the enter key takes you off, out of a plane in the air with a parachute. A passenger can
+pilot, and the enter key takes you off, out of a plane in the air with a parachute. Anyone who gets into a plane or a
+helicopter, at the controls or as a passenger, gets a parachute. A passenger can
 shoot from the window: the right mouse button leans out with the gun, the left one fires. A passenger fires the RPG and the heat-seeking
 launcher that way too, only without the lock-on. The driver also aims and fires anywhere while holding the right
 mouse button, on a motorbike as well. Everyone in a car hears one radio: the driver changes the station, and the
@@ -295,13 +299,14 @@ sees "The server does not answer", even on a home network. If an antivirus remov
 | Y / N | yes or no to a question in the middle of the screen (/tp, an invitation, a challenge). In a mission marker the host starts the mission at once with Y, at a mission's objective Y stops the wait for the partners |
 | D-pad right / left | on a gamepad: the same as Y and N |
 | Right mouse button | in a vehicle with a gun: lean out and aim, fire with the left button |
-| F2 | the players: money, giving money and weapons, and with more than two players their numbers and /tp and /tphere by a click |
+| F2 | the players: money, giving money and weapons, this session's stats (time, deaths, kills, vehicles destroyed, distances, money earned), and with more than two players their numbers and /tp and /tphere by a click |
 | U | animations: emotions, poses, actions, dances, animations for two and your own |
 | F4 | skins: the game's ordinary people and your own |
+| F5 | personal vehicles: up to 4, kept at any hideout garage, and 2 aircraft, kept in the hangars of Las Venturas airport and Verdant Meadows, before the hangars of Los Santos and San Fierro, and helicopters on any helipad; a workshop paints and repairs them. Putting one away works with people inside: they stay where it was. A player's vehicle stays open to all after they leave, and goes 30 s after they come back (unless the free spawner is on). A yellow marker on the helipad roofs of the Las Venturas towers, K.A.C.C. and the Los Santos library leads down to the street and back |
 | F7 | hide the interface and bring it back |
 | Enter / Esc | in a cutscene: offer to skip it, agree / refuse |
 
-The chat supports the `/help`, `/players`, `/tp` (go to your partner unless they are inside a building) and `/tphere`
+The chat supports the `/help`, `/players`, `/tp` (go to your partner, inside a building too) and `/tphere`
 (bring your partner over) commands. With more than two players the command takes the player's number: `/tp 2`,
 `/tphere 3`. The F2 window shows the numbers. Your partner answers `/tp` and `/tphere` with Y or N. The host can kick a player
 with `/kick <nickname> [reason]` and, creating the game, turn `/tp` and `/tphere` off for partners.
@@ -309,7 +314,7 @@ The `/anims` command opens the animations window, and `/anims` with a number pla
 
 <p align="center"><img src="docs/images/players.jpg" alt="The F2 window in Russian: the host and three partners with their numbers, money and buttons" width="600"></p>
 
-The chat, passenger, player list and voice keys can be changed in the F9 window, the "Keys" button. The microphone's
+The chat, passenger, player list and voice keys can be changed in the F9 window, the "Settings" button. The microphone's
 mode is picked there too: while the key is held, a press turns it on and off, always on or off. The `[game]` section
 of `coop\coop.ini` can hide the partner's radar mark (`partner_blip = 0`) and the name tag over their head
 (`name_tags = 0`), for a shoot-out where you have to find each other. `gps = 0` there turns off the road route to

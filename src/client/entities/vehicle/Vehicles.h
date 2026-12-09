@@ -40,6 +40,7 @@ struct NetVehicle {
     bool createdByUs = false;  // we created it as a mirror (delete it when the owner removes it)
     bool gaveWay = false;      // owned: the copy of another game's car made here cleared it off its spot (SpawnMirror)
     bool script = false;       // a script's car in the game that announced it
+    uint8_t personalOf = 0xFF;  // another player's personal vehicle: that player's (entities/personal-car)
     uint8_t origBy = 0;        // what this game had it created by before it became a mirror here (0: spawned as one)
     bool heldHere = false;     // a script of this game held it when it became a mirror here
     bool crashProofHere = false;  // made collision-proof here as a mirror (taken off when it is this game's again)
@@ -91,6 +92,9 @@ public:
     // Local player became the driver of `nv`: take ownership.
     void TakeOwnership(NetVehicle& nv);
     bool IsMirror(const NetVehicle& nv) const;
+    // its owner's game deletes it on purpose (a personal vehicle put away with people in it): gone here too, not kept
+    // for a player beside it as a car deleted by a mission is (KeepsWhenDeleted)
+    void ExpectGone(uint16_t netId);
     // a mirror this game keeps when its owner deletes it: an ordinary car by this game's player (HandleRemove)
     bool KeepsWhenDeleted(const NetVehicle& nv) const;
     // a vehicle of a player who leaves stays in this game as its own (OnPeerLeave)
@@ -149,6 +153,7 @@ private:
 
     std::map<uint16_t, NetVehicle> m_byId;
     std::map<game::CVehicle*, uint16_t> m_byPtr;
+    std::map<uint16_t, uint64_t> m_goneOnPurpose;  // ExpectGone: by net id, when it was said
     // a record's link goes only if it is still its own: a newer car in the same pool slot keeps the one it got
     void Unlink(game::CVehicle* v, uint16_t id) {
         if (auto it = m_byPtr.find(v); it != m_byPtr.end() && it->second == id) m_byPtr.erase(it);
@@ -167,6 +172,10 @@ private:
     std::set<int> m_heldNoGround;       // handles of our cars HoldCarsWithoutGround froze
     uint64_t m_groundCheckMs = 0;
 };
+
+// what a car looks like now, its damage with it, and that damage (with a bike's tyres) put on a car just made
+VehicleLook LookOf(game::CVehicle* v);
+void ShowDamage(game::CVehicle* v, const VehicleLook& look);
 
 // Vehicles that are synchronised at all (trains are left to each game). An RC toy is its player's game's car with
 // nobody in it: that player stays on foot in it (CPed::bInVehicle), and the other game sees the toy fly or drive.

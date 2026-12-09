@@ -30,6 +30,10 @@ bool TextBox(const char* id, float x, float y, float w, float h, std::wstring& v
 // "< text >" selector. Returns -1/+1 when an arrow was clicked, 0 otherwise.
 int Selector(const char* id, float x, float y, float w, float h, const std::string& text);
 bool Checkbox(const char* id, float x, float y, const std::string& label, bool& value);
+// A bar dragged with the mouse, value within lo and hi. True once, when it is let go (the moment to save it).
+bool Slider(const char* id, float x, float y, float w, float h, float& value, float lo, float hi);
+// a window's background at the opacity the player chose (the F9 window's keys page)
+uint32_t Background(uint32_t argb);
 
 void SetFocus(const char* id);
 bool AnyTextFocused();

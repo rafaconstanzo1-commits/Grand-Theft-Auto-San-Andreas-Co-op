@@ -6,6 +6,8 @@
 #include "features/teleport/Teleport.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <string>
@@ -17,6 +19,8 @@
 #include "entities/player/Players.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
+#include "shared/game/Game.h"
+#include "shared/game/Script.h"
 #include "shared/lib/core/Core.h"
 #include "shared/ui/chat/Chat.h"
 #include "shared/ui/input/Input.h"
@@ -106,7 +110,9 @@ public:
             it = g_asked.erase(it);
         }
     }
-    bool OnCommand(const std::string& cmd, const std::vector<std::string>& args) override { return Command(cmd, args); }
+    bool OnCommand(const std::string& cmd, const std::vector<std::string>& args) override {
+        return Command(cmd, args) || GotoCommand(cmd, args);
+    }
 
     static Teleport& Instance() {
         static Teleport t;
@@ -157,6 +163,85 @@ bool Command(const std::string& cmd, const std::vector<std::string>& args) {
     g_asked.push_back({target->id, bring, NowMs() + kAnswerMs});
     ui::TheChat().AddSystem(Format(TR("Запрос отправлен игроку %s.", "Request sent to %s."), name.c_str()));
     LOGI("Teleport request to %s (%s)", name.c_str(), cmd.c_str());
+    return true;
+}
+
+// The place's models and, apart from them, its ground: LOAD_SCENE brings no collision, and a spot far off had no ground to find
+static void LoadPlace(game::CVector at) {
+    game::Call<0x40ED80>(&at);                                      // CStreaming::LoadSceneCollision
+    game::script::Cmd(0x03CB).F(at.x).F(at.y).F(at.z).Run();  // LOAD_SCENE
+}
+
+bool GotoCommand(const std::string& cmd, const std::vector<std::string>& args) {
+    using namespace game;
+    using game::script::Cmd;
+    if (cmd != "goto") return false;
+    auto& chat = ui::TheChat();
+    CPlayerPed* me = core::IsPlayerReady() ? FindPlayerPed(0) : nullptr;
+    if (!me) return true;
+    // "/goto 10 20 30" and "/goto 10, 20, 30" alike
+    std::string all;
+    for (const std::string& a : args) all += a + " ";
+    std::replace(all.begin(), all.end(), ',', ' ');
+    std::vector<float> v;
+    bool numbers = true;
+    for (const std::string& word : Split(all, ' ')) {
+        if (word.empty()) continue;
+        char* end = nullptr;
+        v.push_back(strtof(word.c_str(), &end));
+        numbers = numbers && !*end && std::isfinite(v.back());
+    }
+    CVector was = me->GetPosition();
+    if (v.empty()) {
+        chat.AddSystem(Format(TR("Вы здесь: %.1f %.1f %.1f. Переместиться: /goto x y z (z можно не писать).",
+                                 "You are at %.1f %.1f %.1f. To go somewhere: /goto x y z (z may be left out)."),
+                              was.x, was.y, was.z));
+        return true;
+    }
+    if (!numbers || v.size() < 2 || v.size() > 3) {
+        chat.AddError(TR("Нужны числа: /goto x y z (z можно не писать).", "It takes numbers: /goto x y z (z may be left out)."));
+        return true;
+    }
+    if (std::fabs(v[0]) > 2990.0f || std::fabs(v[1]) > 2990.0f || (v.size() == 3 && std::fabs(v[2]) > 2000.0f)) {
+        chat.AddError(TR("Это за краем карты: x и y от -2990 до 2990.", "That is off the map: x and y go from -2990 to 2990."));
+        return true;
+    }
+    if (Net().Online() && !Net().IsHost() && !Net().PartnerTeleport()) {
+        chat.AddError(TR("Хост запретил напарникам команды /tp, /tphere и /goto.", "The host turned /tp, /tphere and /goto off for partners."));
+        return true;
+    }
+    if (me->AreaCode() != 0) {  // through the door, as with /tp
+        chat.AddError(TR("Сначала выйдите из здания.", "Leave the building first."));
+        return true;
+    }
+    CVehicle* car = me->InVehicle() ? me->Vehicle() : nullptr;
+    if (car && (car->Driver() != (CPed*)me || car->IsTrain())) {  // SET_CHAR_COORDINATES moves the whole car: another's, or off its rails
+        chat.AddError(TR("Сначала выйдите из транспорта: вы не за рулём или это поезд.",
+                         "Get out first: you are not driving, or it is a train."));
+        return true;
+    }
+    if (OwnCarFrozen() || Ref<uint8_t>(0xB5F851) || GetPad(0)->DisablePlayerControls || me->Health() <= 0.0f ||  // a cutscene
+        (!car && me->AttachedTo())) {
+        chat.AddError(TR("Сейчас переместиться нельзя.", "You cannot go anywhere right now."));
+        return true;
+    }
+    LoadPlace({v[0], v[1], v.size() == 3 ? v[2] : 20.0f});
+    bool found = false;
+    float z = 0.0f;
+    if (v.size() == 3) z = Call<0x5696C0, float>(v[0], v[1], v[2] + 1.0f, &found, (CEntity**)nullptr);  // CWorld::FindGroundZFor3DCoord
+    if (!found) z = Call<0x5696C0, float>(v[0], v[1], 1000.0f, &found, (CEntity**)nullptr);  // a z under the ground, or none
+    float water = -1000.0f;
+    Cmd(0x092E).F(v[0]).F(v[1]).I(1).Out(&water).Run();  // GET_WATER_HEIGHT_AT_COORDS, without the waves: -1000 for none
+    if (water > -900.0f && (!found || water > z)) z = water, found = true;  // not onto the sea's bed
+    if (!found) {
+        LoadPlace(was);
+        chat.AddError(TR("Там нет земли.", "There is no ground there."));
+        return true;
+    }
+    Cmd(0x00A1).I(GetPedRef(me)).F(v[0]).F(v[1]).F(z).Run();  // SET_CHAR_COORDINATES (feet, or the wheels of the car)
+    LightArea(0, {v[0], v[1], z + 1.0f});
+    chat.AddSystem(Format(TR("Вы переместились: %.1f %.1f %.1f.", "You went to %.1f %.1f %.1f."), v[0], v[1], z));
+    LOGI("/goto: from %.1f %.1f %.1f to %.1f %.1f %.1f (water %.1f)", was.x, was.y, was.z, v[0], v[1], z, water);
     return true;
 }
 

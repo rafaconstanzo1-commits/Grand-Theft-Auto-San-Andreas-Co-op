@@ -29,7 +29,7 @@ void RenderOverlay() {
     // the players know the mod, and the F2 list shows each one's ping and who hosts (the user's word, 16.11).
     if (!net.Online() && frontend)
         g.Text(FONT_SMALL, g.Width() - 16 * s, g.Height() - g.LineHeight(FONT_SMALL) - 10 * s,
-               TR("SA:COOP " COOP_VERSION_STR " · F9: совместная игра", "SA:COOP " COOP_VERSION_STR " · F9: co-op"), 0xC0FFFFFF,
+               std::string("SA:COOP " COOP_VERSION_STR " · F9: ") + TR("совместная игра", "co-op"), 0xC0FFFFFF,
                TEXT_RIGHT | TEXT_OUTLINE);
 
     // A contest of two players on top of the screen: the activity, both players' points or times (the one ahead in
@@ -101,6 +101,8 @@ void RenderOverlay() {
     std::string st, hint;
     if (phase == flow::Phase::WaitingWorld || phase == flow::Phase::StartingServer || phase == flow::Phase::Connecting)
         st = flow::StatusText();
+    else if (phase == flow::Phase::Reconnecting)
+        st = flow::StatusText(), hint = TR("F9: отмена", "F9: cancel");
     else if (!frontend && (st = CutsceneSkipText(hint)).empty() && (st = contest::Text(hint)).empty() &&
              (st = teleport::Text(hint)).empty() && (st = anims::Text(hint)).empty() && (st = SideCallText(hint)).empty())
         st = MissionWaitText(hint);

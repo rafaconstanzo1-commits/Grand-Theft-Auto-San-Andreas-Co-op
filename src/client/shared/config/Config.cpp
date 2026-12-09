@@ -17,6 +17,13 @@ ClientConfig& Cfg() {
     return cfg;
 }
 
+std::string ClientConfig::VoicePlayersText() const {
+    std::string out;
+    for (auto& [name, v] : voicePlayers)
+        out += (out.empty() ? "" : "|") + Format("%s:%d%s", name.c_str(), (int)(v.volume * 100.0f + 0.5f), v.muted ? "m" : "");
+    return out;
+}
+
 bool ClientConfig::Load(const std::wstring& coopDirectory) {
     coopDir = coopDirectory;
     gameDir = ModuleDir(nullptr);
@@ -38,8 +45,12 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
 
     nickname = SanitizeNickname(ini.Get("player", "name", nickname));
     if (nickname.size() < 2) nickname = "Player";
-    english = ToLower(ini.Get("player", "language", "ru")) == "en";  // configs made before the switch were Russian
+    std::string lang = ToLower(ini.Get("player", "language", "ru"));  // configs made before the switch were Russian
+    language = lang == "en" ? ENGLISH : lang == "es" ? SPANISH : RUSSIAN;
     skin = ini.Get("player", "skin", skin);
+    favouriteSkins = ini.Get("player", "favourite_skins", "");
+
+    skinShare = ToLower(ini.Get("skins", "share", "worn")) != "off";
 
     autoConnect = ini.GetBool("connect", "auto_connect", autoConnect);
     host = ini.Get("connect", "host", host);
@@ -51,6 +62,9 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     partnerTeleport = ini.GetBool("connect", "partner_teleport", partnerTeleport);
     sharedLife = ini.GetBool("connect", "shared_life", sharedLife);
     partnerCheats = ini.GetBool("connect", "partner_cheats", partnerCheats);
+    vehicleSpawner = ini.GetBool("connect", "vehicle_spawner", vehicleSpawner);
+    reconnect = ini.GetBool("connect", "reconnect", reconnect);
+    modCheck = std::clamp(ini.GetInt("connect", "mod_check", modCheck), 0, 2);
     maxPlayers = std::clamp(ini.GetInt("connect", "max_players", maxPlayers), 2, proto::kMaxPlayers);
 
     windowed = ini.GetBool("game", "windowed", windowed);
@@ -72,6 +86,10 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     partnerArrow = ini.GetBool("game", "partner_arrow", partnerArrow);
     nameTags = ini.GetBool("game", "name_tags", nameTags);
     gps = ini.GetBool("game", "gps", gps);
+    partyHud = ini.GetBool("game", "party_hud", partyHud);
+    partnerCars = ini.GetBool("game", "partner_vehicles", partnerCars);
+    menuOpacity = ini.GetFloat("game", "menu_opacity", menuOpacity);
+    menuOpacity = menuOpacity >= 0.25f ? std::min(menuOpacity, 1.0f) : 0.25f;  // a NaN too
 
     voiceEnabled = ini.GetBool("voice", "enabled", voiceEnabled);
     voiceKey = ini.GetInt("voice", "push_to_talk_key", voiceKey);
@@ -84,11 +102,22 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
         voiceProximity = ini.GetBool("voice", "proximity", false) ? 1 : std::clamp(ini.GetInt("voice", "proximity", 0), 0, 2);
     micDevice = ini.GetInt("voice", "mic_device", micDevice);
     speakerDevice = ini.GetInt("voice", "speaker_device", speakerDevice);
+    micName = ini.Get("voice", "microphone", "");
+    speakerName = ini.Get("voice", "speakers", "");
+    voicePlayers.clear();
+    for (const std::string& one : Split(ini.Get("voice", "players", ""), '|')) {
+        size_t colon = one.rfind(':');
+        if (colon == std::string::npos || colon == 0) continue;
+        voicePlayers[one.substr(0, colon)] = {std::clamp(atoi(one.c_str() + colon + 1) / 100.0f, 0.0f, 2.0f), one.back() == 'm'};
+    }
 
     chatKey = ini.GetInt("keys", "chat", chatKey);
     passengerKey = ini.GetInt("keys", "enter_as_passenger", passengerKey);
     playerListKey = ini.GetInt("keys", "player_list", playerListKey);
     skinsKey = ini.GetInt("keys", "skins", skinsKey);
+    vehiclesKey = ini.GetInt("keys", "vehicles", vehiclesKey);
+    wheelKey = ini.GetInt("keys", "emote_wheel", wheelKey);
+    for (size_t i = 0; i < wheel.size(); ++i) wheel[i] = ini.GetInt("wheel", "slot" + std::to_string(i + 1), wheel[i]);
 
     debugOverlay = ini.GetBool("debug", "overlay", debugOverlay);
     cleanScreen = ini.GetBool("debug", "clean_screen", cleanScreen);

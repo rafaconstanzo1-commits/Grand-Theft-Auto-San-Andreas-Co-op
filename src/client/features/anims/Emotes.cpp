@@ -71,7 +71,7 @@ bool g_customTried = false, g_customBroken = false;
 int g_tailUsed = 0;
 
 std::vector<Emote> g_list;
-bool g_listEnglish = false;
+Language g_listLanguage = RUSSIAN;
 size_t g_listCustom = (size_t)-1;
 
 // a pack's rows: the animations of its file that are in it, under its title (the names in the list point into the
@@ -236,7 +236,7 @@ void BuildList() {
     add(36, EMOTION, TR("Разговаривать 2", "Talk 2"), "GANGS", nullptr, "prtial_gngtlkB", nullptr, PART);
     add(37, EMOTION, TR("Разговаривать 3", "Talk 3"), "GANGS", nullptr, "prtial_gngtlkC", nullptr, PART);
     add(38, EMOTION, TR("Разговаривать 4", "Talk 4"), "GANGS", nullptr, "prtial_gngtlkD", nullptr, PART);
-    add(39, EMOTION, TR("Болтать", "Chat"), "ped", nullptr, "IDLE_chat", nullptr, LOOP);
+    add(39, EMOTION, TR("Болтать", "Have a chat"), "ped", nullptr, "IDLE_chat", nullptr, LOOP);
     add(40, EMOTION, TR("Кричать", "Yell"), "RIOT", nullptr, "RIOT_shout", nullptr, 0);
     add(41, EMOTION, TR("Средний палец двумя руками", "Both middle fingers"), "RIOT", nullptr, "RIOT_FUKU", nullptr, 0);
     add(43, EMOTION, TR("Шлёпнуть", "Slap on the bottom"), "SWEET", nullptr, "sweet_ass_slap", nullptr, 0);
@@ -979,9 +979,9 @@ const char* KindName(Kind k) {
 
 const std::vector<Emote>& List() {
     size_t custom = g_customBroken ? 0 : g_custom.size() + (g_packs.size() << 16);
-    if (g_list.empty() || g_listEnglish != Cfg().english || g_listCustom != custom) {
+    if (g_list.empty() || g_listLanguage != Cfg().language || g_listCustom != custom) {
         BuildList();
-        g_listEnglish = Cfg().english;
+        g_listLanguage = Cfg().language;
         g_listCustom = custom;
     }
     return g_list;

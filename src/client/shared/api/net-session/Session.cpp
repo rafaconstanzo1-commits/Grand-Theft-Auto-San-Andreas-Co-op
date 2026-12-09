@@ -23,6 +23,7 @@ void Session::Connect(const std::string& host, uint16_t port, const std::string&
     m_password = password;
     m_hostToken = hostToken;
     m_failReason.clear();
+    m_end = End::Lost;
     m_peers.clear();
     m_inviteCode.clear();
     m_worldRetries = 0;
@@ -143,6 +144,10 @@ void Session::Update() {
                                   "host create the game again and confirm the Windows prompt. Also check the address and the port.");
         } else if (m_state == State::Online) {
             m_state = State::Failed;
+            if (m_failReason.empty() && m_net.CloseData() == kServerStops) {
+                m_end = End::Closed;
+                m_failReason = TR("Хост закончил игру.", "The host ended the game.");
+            }
             if (m_failReason.empty()) m_failReason = TR("Соединение с сервером потеряно.", "Lost connection to the server.");
         }
         m_net.Stop();
@@ -164,7 +169,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
             m_partnerTeleport = w.partnerTeleport;
             m_sharedLife = w.sharedLife;
             m_partnerCheats = w.partnerCheats;
+            m_vehicleSpawner = w.vehicleSpawner;
             m_phoneHost = w.phoneHost;
+            m_fileRelay = w.fileRelay;
             m_peers.clear();
             for (auto& p : w.players) m_peers[p.id] = PeerInfo{p.id, p.name, p.isHost, 0};
             m_state = State::Online;
@@ -172,17 +179,21 @@ void Session::HandleService(uint8_t id, Reader& r) {
             chat.AddSystem(IsHost() ? TR("Сервер запущен. Вы хост.", "The server is up. You are the host.")
                                     : Format(TR("Вы подключились к серверу «%s».", "You joined the server \"%s\"."),
                                              m_serverName.c_str()));
-            if (!w.motd.empty()) chat.Add(Cfg().english && !w.motdEn.empty() ? w.motdEn : w.motd, 0xFFA0C8FF);
+            if (!w.motd.empty()) chat.Add(ServerText(w.motd, w.motdEn), 0xFFA0C8FF);
             if (m_friendlyFire)
                 chat.AddSystem(TR("Урон по напарнику включён: вы можете ранить и убить друг друга.",
                                   "Friendly fire is on: you can hurt and kill each other."));
             if (!m_partnerTeleport && !IsHost())
-                chat.AddSystem(TR("Хост запретил напарникам команды /tp и /tphere.", "The host turned /tp and /tphere off for partners."));
+                chat.AddSystem(TR("Хост запретил напарникам команды /tp, /tphere и /goto.",
+                                  "The host turned /tp, /tphere and /goto off for partners."));
             if (m_sharedLife)
                 chat.AddSystem(TR("Общая жизнь включена: если напарник погибнет, миссия хоста провалится.",
                                   "Shared life is on: if a partner dies, the host's mission fails."));
             if (!m_partnerCheats && !IsHost())
                 chat.AddSystem(TR("Хост запретил напарникам чит-коды.", "The host turned cheat codes off for partners."));
+            if (m_vehicleSpawner)
+                chat.AddSystem(TR("Здесь можно вызвать любой транспорт: окно F5, вкладка «Весь транспорт».",
+                                  "Any vehicle can be called here: the vehicles window, the \"Every vehicle\" tab."));
             if (m_phoneHost) LOGI("The host plays on a phone");
             if (onOnline) onOnline();
             break;
@@ -190,7 +201,9 @@ void Session::HandleService(uint8_t id, Reader& r) {
         case S_REJECT:
         case S_KICKED: {
             std::string reason = r.Str(), en = r.Str();
-            if (Cfg().english && !en.empty()) reason = en;
+            m_end = id == S_REJECT && (en == "a player with this nickname is already here" || en == "the server is full") ? End::Busy
+                                                                                                                        : End::Refused;
+            reason = ServerText(reason, en);
             if (id == S_REJECT) m_failReason = Format(TR("Не удалось войти: %s.", "Could not join: %s."), reason.c_str());
             else if (reason.empty()) m_failReason = TR("Вас выгнали с сервера.", "You were kicked from the server.");
             else m_failReason = Format(TR("Вас выгнали с сервера: %s.", "You were kicked from the server: %s."), reason.c_str());
@@ -228,7 +241,7 @@ void Session::HandleService(uint8_t id, Reader& r) {
             std::string text = r.Str(), en = r.Str();
             if (!r.Ok()) break;
             if (from == kServerId) {
-                chat.Add(Cfg().english && !en.empty() ? en : text, ui::RgbaToArgb(rgba));
+                chat.Add(ServerText(text, en), ui::RgbaToArgb(rgba));
             } else {
                 uint32_t nameColor = nameColour ? nameColour(from) : from == m_hostId ? 0xFF64B4FF : 0xFF78DC78;
                 char hex[16];
@@ -307,6 +320,12 @@ void Session::HandleService(uint8_t id, Reader& r) {
                 m_inviteCode = code;
                 if (onInvite) onInvite(code);
             }
+            break;
+        }
+        case S_MODS: {
+            auto mods = r.Bytes(kMaxModList);
+            Reader in(mods.data(), mods.size());
+            if (r.Ok() && onMods && !IsHost()) onMods(in);
             break;
         }
         case S_WORLD_WANTED:

@@ -21,9 +21,11 @@
 #include "features/story/missions/Missions.h"
 #include "features/teleport/Teleport.h"
 #include "pages/anims-menu/AnimsMenu.h"
+#include "pages/anims-menu/EmoteWheel.h"
 #include "pages/connect-menu/ConnectMenu.h"
 #include "pages/players-menu/PlayersMenu.h"
 #include "pages/skins-menu/SkinsMenu.h"
+#include "pages/vehicles-menu/VehiclesMenu.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -32,6 +34,7 @@
 #include "shared/ui/input/Input.h"
 #include "shared/ui/renderer/Renderer.h"
 #include "widgets/overlay/Overlay.h"
+#include "widgets/party/Party.h"
 
 namespace coop::core {
 
@@ -139,11 +142,14 @@ void RenderOverlay() {
     g.SetHidden(clean || (g_interfaceHidden && !ui::TheChat().IsOpen()));  // typed into after T: seen
     ui::TheChat().Render();
     g.SetHidden(clean || g_interfaceHidden);
+    ui::RenderParty();
     ui::RenderOverlay();  // after the chat: the contest's board on top hides the ends of its longest lines
     g.SetHidden(clean);   // the windows a key opens are drawn under F7 too
     ui::RenderPlayersMenu();
     ui::RenderAnimsMenu();
     ui::RenderSkinsMenu();
+    ui::RenderEmoteWheel();
+    ui::RenderVehiclesMenu();
     ui::RenderConnectMenu();
     g.End();
     ui::In().EndFrame();
@@ -251,7 +257,17 @@ int __cdecl HookTerminateEvent(int ev, void* param) {
     return g_origTerminateEvent(ev, param);
 }
 
-VoidFn g_origShutdownRenderWare = nullptr;
+// In CGame::Shutdown, where the game deletes its own models: the world is empty, the pools of the collision models and of
+// the materials' shine are still there. At CGame::ShutdownRenderWare, where the own skins went before, they are gone: a
+// worn skin's hit model was read freed (0x40F703), a shiny one's material took its pool for granted (0x5D95CE, 08.12).
+VoidFn g_origModelInfoShutdown = nullptr;
+void __cdecl HookModelInfoShutdown() {
+    LOGI("CModelInfo::ShutDown: the game closes");
+    for (auto* m : Modules()) m->OnGameExit();
+    g_origModelInfoShutdown();
+}
+
+VoidFn g_origShutdownRenderWare = nullptr;  // with CGame::Shutdown left out (MixSets, above) this one is the first
 void __cdecl HookShutdownRenderWare() {
     LOGI("CGame::ShutdownRenderWare: the game closes");
     for (auto* m : Modules()) m->OnGameExit();
@@ -370,6 +386,7 @@ void CommonFrame() {
 
     Net().Update();
     flow::Update();
+    for (auto* m : Modules()) m->OnFrame();
 
     ui::TheChat().ProcessInput();
     ui::ProcessConnectMenu();
@@ -384,15 +401,16 @@ std::wstring CoopDirFromModule(void* hModule) {
 }
 
 void WriteDefaultConfig(const std::wstring& path) {
-    bool ru = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;  // a new install speaks the language of Windows
+    WORD windows = PRIMARYLANGID(GetUserDefaultUILanguage());  // a new install speaks the language of Windows
+    bool ru = windows == LANG_RUSSIAN, es = windows == LANG_SPANISH;
     std::string text =
         std::string("; Настройки SA:COOP (файл в кодировке UTF-8). Ник, адрес и пароль проще менять в игре, в окне F9.\r\n"
                     "\r\n"
                     "[player]\r\n"
                     "; Ник: до 20 символов (буквы, цифры, знаки _-.[])\r\n") +
-        (ru ? "name = Игрок\r\n" : "name = Player\r\n") +
-        "; Язык окна F9, чата и подсказок: ru или en. Переключается и в окне F9.\r\n"
-        "language = " + (ru ? "ru" : "en") + "\r\n"
+        (ru ? "name = Игрок\r\n" : es ? "name = Jugador\r\n" : "name = Player\r\n") +
+        "; Язык окна F9, чата и подсказок: ru, en или es. Переключается и в окне F9.\r\n"
+        "language = " + (ru ? "ru" : es ? "es" : "en") + "\r\n"
         "\r\n"
         "[connect]\r\n"
         "; Поставьте 1, чтобы подключаться сразу при запуске игры, без окна F9.\r\n"
@@ -413,6 +431,8 @@ void WriteDefaultConfig(const std::wstring& path) {
         "shared_life = 0\r\n"
         "; Для хоста: поставьте 0, чтобы у напарников не работали чит-коды. Это галочка в окне F9.\r\n"
         "partner_cheats = 1\r\n"
+        "; Для хоста: поставьте 1, чтобы игроки могли вызвать любой транспорт. Это галочка в окне F9.\r\n"
+        "vehicle_spawner = 0\r\n"
         "\r\n"
         "[game]\r\n"
         "; Поставьте 1, чтобы играть в окне.\r\n"
@@ -442,7 +462,7 @@ void WriteDefaultConfig(const std::wstring& path) {
         "\r\n"
         "[keys]\r\n"
         "; Коды клавиш Windows: чат (84 = T), сесть пассажиром (71 = G), список игроков (113 = F2). Их проще\r\n"
-        "; поменять в окне F9, кнопка «Клавиши».\r\n"
+        "; поменять в окне F9, кнопка «Настройки».\r\n"
         "chat = 84\r\n"
         "enter_as_passenger = 71\r\n"
         "player_list = 113\r\n"
@@ -596,6 +616,16 @@ bool OnKeyDown(int vk, bool repeat) {
         if ((vk == VK_ESCAPE || vk == cfg.skinsKey) && !repeat) ui::SetSkinsMenuVisible(false);
         return true;  // its list takes the keys while it is open
     }
+    if (ui::IsEmoteWheelVisible()) {
+        if (!repeat && (vk == 'Y' || vk == 'N') && AnswerCall(vk == 'Y')) return true;
+        if ((vk == VK_ESCAPE || vk == cfg.wheelKey) && !repeat) ui::SetEmoteWheelVisible(false);
+        return true;
+    }
+    if (ui::IsVehiclesMenuVisible()) {
+        // at a garage Escape is a no; the window's key alone does not answer for the player
+        if ((vk == VK_ESCAPE || (vk == cfg.vehiclesKey && !ui::VehiclesMenuAsks())) && !repeat) ui::CloseVehiclesMenu();
+        return true;  // its plate and its search take the keys
+    }
     if (ui::TheChat().IsOpen()) return true;
     if (repeat) return false;
     if (vk == VK_ESCAPE && CutsceneSkipDecline()) return true;  // "watch on", not the pause menu
@@ -617,6 +647,14 @@ bool OnKeyDown(int vk, bool repeat) {
     }
     if (vk == cfg.skinsKey && !inMenu && IsPlayerReady()) {  // F4: no letter, a cheat code typed never opens it
         ui::ToggleSkinsMenu();
+        return true;
+    }
+    if (vk == cfg.vehiclesKey && !inMenu && IsPlayerReady()) {
+        ui::ToggleVehiclesMenu();
+        return true;
+    }
+    if (vk == cfg.wheelKey && !inMenu && IsPlayerReady()) {
+        ui::ToggleEmoteWheel();
         return true;
     }
     if (vk == cfg.chatKey && !inMenu && (IsPlayerReady() || Net().Online()) && !typingCheat) {
@@ -898,6 +936,7 @@ void Init(void* hModule) {
     mem::HookFn(0x53C550, &HookShutDownForRestart, &g_origShutDownForRestart, "CGame::ShutDownForRestart");
     mem::HookFn(0x53C680, &HookInitialiseWhenRestarting, &g_origInitWhenRestarting, "CGame::InitialiseWhenRestarting");
     mem::HookFn(0x53BB80, &HookShutdownRenderWare, &g_origShutdownRenderWare, "CGame::ShutdownRenderWare");  // RwTerminate only
+    mem::HookFn(0x4C63E0, &HookModelInfoShutdown, &g_origModelInfoShutdown, "CModelInfo::ShutDown");
     mem::RedirectCallFn(0x748E6B, &HookGameShutdown, &g_origGameShutdown);  // WinMain -> CGame::Shutdown
     mem::RedirectCallFn(0x748E9C, &HookTerminateEvent, &g_origTerminateEvent);  // WinMain -> RsEventHandler(rsTERMINATE)
 

@@ -3,12 +3,15 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "common/api/nat-traversal/NatTraversal.h"
 #include "common/config/version/Version.h"
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
 #include "entities/session/Flow.h"
+#include "features/skin-share/SkinShare.h"
+#include "features/voice/Voice.h"
 #include "shared/api/net-session/Session.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
@@ -28,7 +31,8 @@ constexpr uint32_t kGold = 0xFFE2C063;  // the game's mission-title cream
 bool g_visible = false;
 bool g_autoShown = false;
 int g_tab = 0;  // 0 "connect", 1 "create"
-bool g_keysPage = false;  // the mod's keys and the microphone instead of the rest
+bool g_keysPage = false;  // the settings instead of the rest
+int g_settings = 0;       // its part: 0 the keys, 1 the voice, 2 the game
 int g_capture = -1;       // the key of that action is being chosen (the next key pressed)
 std::wstring g_nick, g_addr, g_port, g_password;
 std::string g_formError;
@@ -101,10 +105,11 @@ uint16_t PortValue() {
 
 // the keys of the keys page, in its order
 int* const* BoundKeys() {
-    static int* const keys[] = {&Cfg().chatKey, &Cfg().passengerKey, &Cfg().playerListKey, &Cfg().voiceKey};
+    static int* const keys[] = {&Cfg().chatKey, &Cfg().passengerKey, &Cfg().playerListKey, &Cfg().voiceKey,
+                                &Cfg().skinsKey, &Cfg().wheelKey, &Cfg().vehiclesKey};
     return keys;
 }
-constexpr int kBoundKeys = 4;
+constexpr int kBoundKeys = 7;
 
 // a letter or a digit as on the key cap whatever the layout ("Е" for T in a Russian one), the rest by Windows' names
 std::string KeyName(int vk) {
@@ -181,7 +186,7 @@ void RenderConnectMenu() {
     bool online = net.Online();
     auto phase = flow::GetPhase();
     bool busy = phase == flow::Phase::StartingServer || phase == flow::Phase::Connecting ||
-                phase == flow::Phase::WaitingWorld || phase == flow::Phase::LoadingWorld;
+                phase == flow::Phase::WaitingWorld || phase == flow::Phase::LoadingWorld || phase == flow::Phase::Reconnecting;
     bool inGame = core::IsPlayerReady();
 
     float lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), mh = g.LineHeight(FONT_MENU),
@@ -195,23 +200,23 @@ void RenderConnectMenu() {
     float by = y + H - 20 * s - rowH;     // footer items
     float bodyBottom = by - 12 * s;
 
-    g.Rect(0, 0, g.Width(), g.Height(), 0x99000000);
+    g.Rect(0, 0, g.Width(), g.Height(), w::Background(0x99000000));
     w::BeginFrame();
     float cy = w::Panel(x, y, W, H, "SA:COOP") + 8 * s;
     float vx = x + W - 52 * s;
     g.Text(FONT_MENU_SMALL, vx, y + 36 * s, "v" COOP_VERSION_STR, kSaSlate, TEXT_RIGHT);
     // the language switch left of the version, the active one lit; the choice is saved at once
     float lx = vx - g.TextWidth(FONT_MENU_SMALL, "v" COOP_VERSION_STR) - 34 * s;
-    for (int en = 1; en >= 0; --en) {
-        const char* label = en ? "EN" : "RU";
+    for (Language lang : {SPANISH, ENGLISH, RUSSIAN}) {  // from the right
+        const char* label = lang == SPANISH ? "ES" : lang == ENGLISH ? "EN" : "RU";
         float tw = g.TextWidth(FONT_MENU_SMALL, label);
         lx -= tw;
-        if (w::Tab(en ? "lang1" : "lang0", lx - 6 * s, y + 32 * s, tw + 12 * s, ch + 8 * s, label, Cfg().english == (en != 0), true)) {
-            Cfg().english = en != 0;
+        if (w::Tab(label, lx - 6 * s, y + 32 * s, tw + 12 * s, ch + 8 * s, label, Cfg().language == lang, true)) {
+            Cfg().language = lang;
             flow::SaveConnectSettings();
             RefreshSlots();
         }
-        lx -= 52 * s;  // the space before EN
+        lx -= 30 * s;  // the space before it
     }
 
     auto caption = [&](float px, const std::string& text) { g.Text(FONT_MENU_SMALL, px, cy, text, kSaMuted); };
@@ -228,35 +233,126 @@ void RenderConnectMenu() {
     };
 
     if (g_keysPage) {
-        // ---- the mod's keys and the microphone, saved in coop.ini at once
-        g.Text(FONT_BIG, cx, cy, TR("Клавиши", "Keys"), kSaBlue, TEXT_SHADOW);
-        cy += bh + 22 * s;
-        const char* labels[kBoundKeys] = {TR("Чат", "Chat"), TR("Сесть пассажиром", "Enter as a passenger"),
-                                          TR("Список игроков", "Player list"), TR("Микрофон", "Microphone")};
-        float kx = cx + cw * 0.55f;
-        for (int i = 0; i < kBoundKeys; ++i) {
-            g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, labels[i], kText, TEXT_SHADOW);
-            bool waiting = g_capture == i;
-            if (KeyField(kx, cy, cx + cw - kx, rowH, waiting ? TR("нажмите клавишу", "press a key") : KeyName(*BoundKeys()[i]), waiting))
-                g_capture = waiting ? -1 : i;
-            cy += rowH + 10 * s;
+        // ---- the settings in three parts, saved in coop.ini at once
+        const char* parts[] = {TR("Клавиши", "Keys"), TR("Голос", "Voice"), TR("Игра", "Game")};
+        float tx = cx;
+        for (int t = 0; t < 3; ++t) {
+            float tw = g.TextWidth(FONT_MENU, parts[t]);
+            if (w::Tab(t == 0 ? "part0" : t == 1 ? "part1" : "part2", tx - room * 0.8f, cy, tw + 1.6f * room, rowH, parts[t], g_settings == t)) {
+                g_settings = t;
+                g_capture = -1;
+                if (t == 1) VoiceAskDevices();
+            }
+            tx += tw + room * 1.9f;
         }
-        cy += 14 * s;
-        caption(cx, TR("Голосовая связь", "Voice chat"));
-        cy += ch + 6 * s;
+        cy += rowH + 4 * s;
+        g.Rect(cx, cy, cw, std::max(1.0f, s), kSaLine);
+        cy += 18 * s;
         auto& cfg = Cfg();
-        int mode = !cfg.voiceEnabled ? 3 : cfg.voiceAlwaysOn ? 2 : cfg.voiceToggle ? 1 : 0;
-        const char* modes[] = {TR("пока клавиша зажата", "while the key is held"),
-                               TR("нажатие включает и выключает", "a press turns it on and off"), TR("всегда включена", "always on"),
-                               TR("выключена", "off")};
-        if (int d = w::Selector("voice", cx, cy, cw, rowH, modes[mode])) {
-            mode = (mode + d + 4) % 4;
-            cfg.voiceEnabled = mode != 3;
-            cfg.voiceAlwaysOn = mode == 2;
-            cfg.voiceToggle = mode == 1;
-            flow::SaveConnectSettings();
+        float kx = cx + cw * 0.55f, sx = cx + cw * 0.4f;
+        auto label = [&](const std::string& text) { g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, text, kText, TEXT_SHADOW); };
+        auto next = [&] { cy += rowH + 8 * s; };
+        auto percent = [](float v) { return (int)std::lround(v * 100.0f); };
+        auto slider = [&](const char* id, float& value, float lo, float hi) {
+            if (w::Slider(id, kx, cy + (rowH - 22 * s) * 0.5f, cx + cw - kx, 22 * s, value, lo, hi)) flow::SaveConnectSettings();
+        };
+        auto onOff = [&](const char* id, bool& value, const char* on, const char* off) {
+            if (w::Selector(id, sx, cy, cx + cw - sx, rowH, value ? on : off)) value = !value, flow::SaveConnectSettings();
+        };
+        if (g_settings == 0) {
+            const char* labels[kBoundKeys] = {TR("Чат", "Chat"), TR("Сесть пассажиром", "Enter as a passenger"),
+                                              TR("Список игроков", "Player list"), TR("Микрофон", "Microphone"),
+                                              TR("Скины", "Skins"), TR("Колесо эмоций", "Emote wheel"),
+                                              TR("Личный транспорт", "Personal vehicles")};
+            for (int i = 0; i < kBoundKeys; ++i) {
+                g.Text(FONT_NORMAL, cx, cy + (rowH - lh) * 0.5f, labels[i], kText, TEXT_SHADOW);
+                bool waiting = g_capture == i;
+                if (KeyField(kx, cy, cx + cw - kx, rowH, waiting ? TR("нажмите клавишу", "press a key") : KeyName(*BoundKeys()[i]), waiting))
+                    g_capture = waiting ? -1 : i;
+                next();
+            }
+        } else if (g_settings == 1) {
+            label(TR("Голосовая связь", "Voice chat"));
+            int mode = !cfg.voiceEnabled ? 3 : cfg.voiceAlwaysOn ? 2 : cfg.voiceToggle ? 1 : 0;
+            const char* modes[] = {TR("пока клавиша зажата", "while the key is held"),
+                                   TR("нажатие включает и выключает", "a press turns it on and off"), TR("всегда включена", "always on"),
+                                   TR("выключена", "off")};
+            if (int d = w::Selector("voice", sx, cy, cx + cw - sx, rowH, modes[mode])) {
+                mode = (mode + d + 4) % 4;
+                cfg.voiceEnabled = mode != 3;
+                cfg.voiceAlwaysOn = mode == 2;
+                cfg.voiceToggle = mode == 1;
+                flow::SaveConnectSettings();
+            }
+            next();
+            label(TR("Слышно напарников", "Partners are heard"));
+            const char* reach[] = {TR("везде одинаково", "the same everywhere"), TR("вдали тише", "quieter far away"),
+                                   TR("только рядом, до 60 м", "only near, up to 60 m")};
+            if (int d = w::Selector("reach", sx, cy, cx + cw - sx, rowH, reach[cfg.voiceProximity])) {
+                cfg.voiceProximity = (cfg.voiceProximity + d + 3) % 3;
+                flow::SaveConnectSettings();
+            }
+            next();
+            label(Format(TR("Громкость голосов: %d%%", "Voices' volume: %d%%"), percent(cfg.voiceVolume)));
+            slider("volume", cfg.voiceVolume, 0.0f, 2.0f);
+            next();
+            // a device by its name: Windows' default one first, then those plugged in; one that is not there now stays chosen
+            static VoiceDevices known;
+            known = VoiceKnownDevices();
+            auto device = [&](const char* id, const std::vector<std::string>& names, std::string& chosen) {
+                int at = 0, n = (int)names.size() + 1;
+                for (int i = 1; i < n; ++i)
+                    if (names[i - 1] == chosen) at = i;
+                std::wstring text = Widen(chosen.empty() ? std::string(TR("как в Windows", "Windows' default")) : chosen);
+                float space = cx + cw - sx - 2.4f * rowH;
+                while (text.size() > 1 && g.TextWidthW(FONT_NORMAL, text) > space) text.pop_back();
+                if (int d = w::Selector(id, sx, cy, cx + cw - sx, rowH, Narrow(text))) {
+                    at = (at + d + n) % n;
+                    chosen = at ? names[at - 1] : std::string();
+                    VoiceDevicesChosen();
+                    flow::SaveConnectSettings();
+                }
+            };
+            label(TR("Динамики", "Speakers"));
+            device("speakers", known.speakers, cfg.speakerName);
+            next();
+            label(TR("Микрофон", "Microphone"));
+            device("mic", known.microphones, cfg.micName);
+            next();
+            label(Format(TR("Усиление микрофона: %d%%", "Microphone gain: %d%%"), percent(cfg.micGain)));
+            slider("gain", cfg.micGain, 0.0f, 4.0f);
+            next();
+            label(TR("Уровень микрофона", "Microphone level"));
+            if (float level = VoiceMicLevel(); level >= 0.0f) {
+                float by2 = cy + (rowH - 10 * s) * 0.5f;
+                g.Rect(kx, by2, cx + cw - kx, 10 * s, 0xFF141A21);
+                g.Rect(kx, by2, (cx + cw - kx) * level, 10 * s, level > 0.95f ? kSaRed : kSaGreen);
+            } else {
+                g.Text(FONT_SMALL, cx + cw, cy + (rowH - sh) * 0.5f, TR("виден во время игры", "shown during a game"), kSaMuted, TEXT_RIGHT | TEXT_SHADOW);
+            }
+            next();
+            cy += 6 * s;
+            para(TR("Громкость каждого игрока меняется в списке игроков.", "Each player's own volume is in the player list."), kSaMuted);
+        } else {
+            label(TR("Чужие скины", "Others' skins"));
+            if (w::Selector("share", sx, cy, cx + cw - sx, rowH, cfg.skinShare ? TR("загружать надетые", "download the worn ones")
+                                                                               : TR("не загружать и не отдавать", "neither download nor share"))) {
+                cfg.skinShare = !cfg.skinShare;
+                flow::SaveConnectSettings();
+            }
+            next();
+            label(TR("Панель группы", "Group panel"));
+            onOff("party", cfg.partyHud, TR("показывать", "shown"), TR("скрыть", "hidden"));
+            next();
+            label(TR("Транспорт напарников", "Partners' vehicles"));
+            onOff("cars", cfg.partnerCars, TR("на карте", "on the map"), TR("скрыть", "hidden"));
+            next();
+            label(TR("Обрыв связи", "Lost connection"));
+            onOff("reconnect", cfg.reconnect, TR("возвращаться самому", "get back in by itself"), TR("не возвращаться", "stay out"));
+            next();
+            label(Format(TR("Непрозрачность окон: %d%%", "Window opacity: %d%%"), (int)std::lround(cfg.menuOpacity * 100.0f)));
+            slider("opacity", cfg.menuOpacity, 0.25f, 1.0f);
         }
-        cy += rowH;
     } else if (online) {
         // ---- in a session: who we are, the code for the friend, the players
         bool host = net.IsHost();
@@ -312,6 +408,7 @@ void RenderConnectMenu() {
         row(Cfg().nickname, host, net.Rtt(), true);
         for (auto& [id, p] : net.Peers()) row(p.name, p.isHost, p.ping, false);
         if (host && net.Peers().empty()) para(TR("Ждём друга...", "Waiting for your friend..."), kSaMuted);
+        if (std::string coming = skinshare::Status(); !coming.empty()) cy += 6 * s, para(coming, kSaBlue);
         // the colour of our own mark on the other players' radar (also /blip in the chat), saved and sent at once
         if (Cfg().partnerBlip) {
             static const char* const kColours[] = {"", "white", "red", "green", "yellow"};
@@ -414,15 +511,20 @@ void RenderConnectMenu() {
         if (g_tab == 1) {  // the host decides for the whole game; saved with the other settings when the server starts
             w::Checkbox("ff", cx, cy, TR("Урон по напарнику", "Friendly fire"), Cfg().friendlyFire);
             w::Checkbox("life", cx + cw * 0.5f, cy, TR("Общая жизнь", "Shared life"), Cfg().sharedLife);
-            cy += lh * 0.8f + 22 * s;
+            cy += lh * 0.8f + 18 * s;
+            w::Checkbox("cars", cx, cy, TR("Можно вызвать любой транспорт", "Any vehicle can be called"), Cfg().vehicleSpawner);
+            cy += lh * 0.8f + 18 * s;
             bool noTeleport = !Cfg().partnerTeleport;
-            if (w::Checkbox("tp", cx, cy, TR("Запретить напарникам /tp и /tphere", "No /tp and /tphere for partners"), noTeleport))
+            if (w::Checkbox("tp", cx, cy, TR("Запретить напарникам /tp, /tphere и /goto", "No /tp, /tphere and /goto for partners"), noTeleport))
                 Cfg().partnerTeleport = !noTeleport;
-            cy += lh * 0.8f + 22 * s;
+            cy += lh * 0.8f + 18 * s;
             bool noCheats = !Cfg().partnerCheats;
             if (w::Checkbox("cheats", cx, cy, TR("Запретить напарникам чит-коды", "No cheat codes for partners"), noCheats))
                 Cfg().partnerCheats = !noCheats;
-            cy += lh * 0.8f + 22 * s;
+            bool sameMods = Cfg().modCheck == 2;
+            if (w::Checkbox("mods", cx + cw * 0.5f, cy, TR("Только с моими модами", "My mods are required"), sameMods))
+                Cfg().modCheck = sameMods ? 2 : 1;
+            cy += lh * 0.8f + 18 * s;
         }
 
         // the main action: a big menu item in the middle, lit like the selected entry of the game's menus
@@ -458,7 +560,10 @@ void RenderConnectMenu() {
         if (item("leave", fx, by, leave)) flow::Leave();
         fx += g.TextWidth(FONT_MENU, leave) + room * 2.2f;
     }
-    if (item("keys", fx, by, g_keysPage ? TR("Назад", "Back") : TR("Клавиши", "Keys"))) g_keysPage = !g_keysPage, g_capture = -1;
+    if (item("keys", fx, by, g_keysPage ? TR("Назад", "Back") : TR("Настройки", "Settings"))) {
+        g_keysPage = !g_keysPage, g_capture = -1;
+        if (g_keysPage) VoiceAskDevices();
+    }
     std::string close = online || busy || inGame ? TR("Закрыть", "Close") : TR("Одиночная игра", "Single player");
     if (item("close", cx + cw - g.TextWidth(FONT_MENU, close), by, close)) SetConnectMenuVisible(false);
     w::EndFrame();

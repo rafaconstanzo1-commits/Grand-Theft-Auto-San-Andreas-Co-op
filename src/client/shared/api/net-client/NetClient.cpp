@@ -130,6 +130,7 @@ bool NetClient::Start(const std::string& host, uint16_t port) {
         return false;
     }
     m_quit = false;
+    m_closeData = 0;
     m_state = State::Connecting;
     m_thread = std::thread(&NetClient::ThreadMain, this, host, port);
     return true;
@@ -269,6 +270,7 @@ void NetClient::ThreadMain(std::string host, uint16_t port) {
                              m_rtt.load(), lastLoss * 100.0 / (double)ENET_PEER_PACKET_LOSS_SCALE, lastInTransit,
                              enet_time_get() - lastHeard, ev.data);
                     connected = false;
+                    m_closeData = ev.data;
                     m_state = State::Disconnected;
                     m_disconnectEvent = true;
                     m_quit = true;

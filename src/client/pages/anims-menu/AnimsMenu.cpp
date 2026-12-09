@@ -11,6 +11,7 @@
 
 #include "common/lib/util/Util.h"
 #include "features/anims/Emotes.h"
+#include "pages/anims-menu/EmoteWheel.h"
 #include "shared/config/Config.h"
 #include "shared/game/Game.h"
 #include "shared/lib/core/Core.h"
@@ -133,7 +134,7 @@ void RenderAnimsMenu() {
     float x = (g.Width() - W) * 0.5f, y = std::max(16 * s, (g.Height() - H) * 0.45f);
     float cx = x + pad, cy = y + 22 * s, cw = W - 2 * pad;
     w::BeginFrame();
-    g.Rect(x, y, W, H, 0xF0000000);
+    g.Rect(x, y, W, H, w::Background(0xF0000000));
     g.RectOutline(x, y, W, H, kSaLine, std::max(1.0f, s));
     g.Text(FONT_MENU, cx, cy, TR("Анимации", "Animations"), kSaBlue, TEXT_SHADOW);
     cy += mh + 14 * s;
@@ -143,6 +144,7 @@ void RenderAnimsMenu() {
     bool play = false, moved = false, home = false, end = false;
     int pages = 0;
     wchar_t letter = 0;
+    int slot = -1;  // 1-8: the chosen one into that place of the emote wheel
     if (!first) {
         for (int vk : st.keyDowns) {
             if (vk == VK_UP || vk == VK_DOWN) g_sel[g_kind] += vk == VK_UP ? -1 : 1, moved = true;
@@ -155,6 +157,7 @@ void RenderAnimsMenu() {
         }
         for (wchar_t c : st.chars)
             if (IsCharAlphaW(c)) letter = Upper(c);
+            else if (c >= L'1' && c <= L'8') slot = c - L'1';
     }
 
     // the tabs share the width: the space round their names shrinks to fit (the English ones are longer)
@@ -260,11 +263,20 @@ void RenderAnimsMenu() {
         g_dragX = -1.0f;
     }
     anims::PreviewShow(chosen, pv);
+    if (slot >= 0 && chosen) {
+        if (chosen->kind == anims::CUSTOM) {  // their numbers go by the files there are: another one's after a change
+            Note(TR("Свои анимации в колесо не ставятся.", "Own animations cannot go on the wheel."), true);
+        } else {
+            SetWheelSlot(slot, chosen->id);
+            Note(Format(TR("Колесо эмоций, место %d: %s", "Emote wheel, place %d: %s"), slot + 1, chosen->name.c_str()), false);
+        }
+    }
 
     // under it: what plays it from the chat, or what the last try said
     float ny = footY - sh - 12 * s;
     if (NowMs() < g_noteUntil) g.Text(FONT_SMALL, cx, ny, Fit(FONT_SMALL, g_note, cw), g_noteError ? kSaRed : kSaBlue, TEXT_SHADOW);
-    else if (chosen) g.Text(FONT_SMALL, cx, ny, Format(TR("В чате: /anims %u", "In the chat: /anims %u"), chosen->id), kSaMuted, TEXT_SHADOW);
+    else if (chosen) g.Text(FONT_SMALL, cx, ny, Format(TR("В чате: /anims %u · 1-8: поставить в колесо эмоций", "In the chat: /anims %u · 1-8: put it on the emote wheel"),
+                                   chosen->id), kSaMuted, TEXT_SHADOW);
     const char* playText = TR("Включить", "Play");
     const char* close = TR("Закрыть", "Close");
     float closeX = cx + cw - g.TextWidth(FONT_MENU, close), playX = closeX - room - 40 * s - g.TextWidth(FONT_MENU, playText);

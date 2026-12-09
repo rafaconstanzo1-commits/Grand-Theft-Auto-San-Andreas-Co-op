@@ -7,7 +7,9 @@
 
 #include "common/lib/util/Util.h"
 #include "entities/player/Players.h"
+#include "entities/session/Flow.h"
 #include "features/money/Money.h"
+#include "features/session-stats/SessionStats.h"
 #include "features/teleport/Teleport.h"
 #include "features/voice/Voice.h"
 #include "features/weapon-gift/WeaponGift.h"
@@ -30,6 +32,8 @@ bool g_visible = false;
 uint8_t g_giveTo = 0xFF;  // the player whose gift is being typed
 bool g_giveGun = false;   // a weapon of ours, not money
 int g_gun = 0;            // which one
+uint8_t g_voiceOf = 0xFF;  // the player whose voice is being set
+bool g_stats = false;      // the session's figures shown under the players
 std::wstring g_amount;
 std::string g_note;  // what the last action did, shown a while
 bool g_noteError = false;
@@ -45,6 +49,40 @@ std::string MoneyText(int32_t m) {
         out += digits[i];
     }
     return (m < 0 ? "-$" : "$") + out;
+}
+
+std::string Duration(uint32_t s) { return Format("%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60); }
+std::string Km(float km) { return Format(TR("%.1f км", "%.1f km"), km); }
+
+// the figures' table: a column each, as wide as its longest text
+struct StatCol {
+    std::string (*text)(const session_stats::Figures&);
+};
+const StatCol* StatCols(size_t& n) {
+    static const StatCol cols[] = {
+        {[](const session_stats::Figures& f) { return Duration(f.seconds); }},
+        {[](const session_stats::Figures& f) { return std::to_string(f.deaths); }},
+        {[](const session_stats::Figures& f) { return std::to_string(f.kills); }},
+        {[](const session_stats::Figures& f) { return std::to_string(f.wrecked); }},
+        {[](const session_stats::Figures& f) { return Km(f.footKm); }},
+        {[](const session_stats::Figures& f) { return Km(f.roadKm + f.waterKm); }},
+        {[](const session_stats::Figures& f) { return Km(f.airKm); }},
+        {[](const session_stats::Figures& f) { return MoneyText(f.earned); }},
+    };
+    n = sizeof(cols) / sizeof(cols[0]);
+    return cols;
+}
+const char* StatHead(int i) {
+    switch (i) {
+        case 0: return TR("Время", "Time");
+        case 1: return TR("Смерти", "Deaths");
+        case 2: return TR("Убийства", "Kills");
+        case 3: return TR("Уничтожено", "Wrecked");
+        case 4: return TR("Пешком", "On foot");
+        case 5: return TR("За рулём", "Driving");
+        case 6: return TR("В воздухе", "Flying");
+        default: return TR("Заработано", "Earned");
+    }
 }
 
 bool Hovered(float x, float y, float w, float h) {
@@ -94,6 +132,27 @@ bool GoButton(float x, float y, float size, bool enabled, bool left) {
     return hover && In().State().lmbPressed;
 }
 
+// a loudspeaker on a small square, crossed out in red for a muted player: true when clicked
+bool VoiceButton(float x, float y, float size, bool muted, bool open) {
+    auto& g = Gfx();
+    bool hover = Hovered(x, y, size, size);
+    g.Rect(x, y, size, size, hover || open ? 0xFF16202A : 0xFF0C1117);
+    g.RectOutline(x, y, size, size, hover || open ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
+    uint32_t c = muted ? kSaRed : hover ? 0xFFFFFFFF : 0xFFC8D0DA;
+    float u = size / 16.0f;
+    auto bar = [&](float bx, float by, float bw, float bh) { g.Rect(x + bx * u, y + by * u, bw * u, bh * u, c); };
+    bar(3, 6, 2.5f, 4);  // the box and the cone, widening
+    bar(5.5f, 4.8f, 1.4f, 6.4f);
+    bar(6.9f, 3.5f, 1.4f, 9);
+    if (muted) {
+        for (int i = 0; i < 5; ++i) bar(9.6f + i, 5.5f + i, 1.2f, 1.2f), bar(13.6f - i, 5.5f + i, 1.2f, 1.2f);
+    } else {
+        bar(9.8f, 6, 1, 4);  // the sound
+        bar(11.8f, 4.5f, 1, 7);
+    }
+    return hover && In().State().lmbPressed;
+}
+
 std::wstring Rounds(int ammo) { return std::to_wstring(std::max(ammo, 0)); }
 
 void Submit() {
@@ -117,7 +176,7 @@ void Submit() {
 void SetPlayersMenuVisible(bool visible) {
     if (visible == g_visible) return;
     g_visible = visible;
-    g_giveTo = 0xFF;
+    g_giveTo = g_voiceOf = 0xFF;
     g_giveGun = false;
     g_amount.clear();
     g_noteUntil = 0;
@@ -144,6 +203,7 @@ void RenderPlayersMenu() {
     auto& net = Net();
     if (!net.Online() || !core::IsPlayerReady() || game::MenuActive() || core::ConnectMenuVisible()) return SetPlayersMenuVisible(false);
     if (g_giveTo != 0xFF && !net.Peers().count(g_giveTo)) g_giveTo = 0xFF;
+    if (g_voiceOf != 0xFF && !net.Peers().count(g_voiceOf)) g_voiceOf = 0xFF;
     auto& g = Gfx();
     float s = g.Scale();
     float lh = g.LineHeight(FONT_NORMAL), sh = g.LineHeight(FONT_SMALL), ch = g.LineHeight(FONT_MENU_SMALL),
@@ -157,7 +217,7 @@ void RenderPlayersMenu() {
     // hold. With several the rows show the numbers those commands take.
     bool many = net.Peers().size() > 1, tp = many && (net.IsHost() || net.PartnerTeleport());
     auto label = [many](uint8_t id, const std::string& name) { return many ? Format("[%d] %s", id, name.c_str()) : name; };
-    float actW = (tp ? 4 : 2) * bs + (tp ? 3 : 1) * bgap;
+    float actW = (tp ? 5 : 3) * bs + (tp ? 4 : 2) * bgap;
     float pingW = std::max(g.TextWidth(FONT_SMALL, TR("999 мс", "999 ms")), g.TextWidth(FONT_MENU_SMALL, TR("Пинг", "Ping")));
     float moneyW = std::max(g.TextWidth(FONT_NORMAL, MoneyText(-99999999)), g.TextWidth(FONT_MENU_SMALL, TR("Деньги", "Money")));
     float roleW = std::max({g.TextWidth(FONT_MENU_SMALL, TR("напарник", "partner")), g.TextWidth(FONT_MENU_SMALL, TR("хост", "host")),
@@ -165,14 +225,36 @@ void RenderPlayersMenu() {
     float nameW = std::max(g.TextWidth(FONT_NORMAL, label(net.MyId(), Cfg().nickname) + TR(" (вы)", " (you)")), g.TextWidth(FONT_MENU_SMALL, TR("Ник", "Nickname")));
     for (auto& [id, p] : net.Peers()) nameW = std::max(nameW, g.TextWidth(FONT_NORMAL, label(id, p.name)));
     float need = 14 * s + nameW + roleW + moneyW + pingW + actW + 4 * colGap;
+    // the figures: their widths with ours and the others' texts
+    size_t nCols = 0;
+    const StatCol* cols = StatCols(nCols);
+    std::vector<float> statW(nCols, 0.0f);
+    std::vector<std::pair<uint8_t, std::string>> who{{net.MyId(), Cfg().nickname}};
+    for (auto& [id, p] : net.Peers()) who.emplace_back(id, p.name);
+    float statName = 0.0f;
+    if (g_stats) {
+        statName = g.TextWidth(FONT_SMALL, TR("Эта сессия", "This session")) + 20 * s;
+        for (size_t c = 0; c < nCols; ++c) statW[c] = g.TextWidth(FONT_SMALL, StatHead((int)c));
+        for (auto& [id, name] : who) {
+            statName = std::max(statName, g.TextWidth(FONT_SMALL, label(id, name)));
+            session_stats::Figures f;
+            if (!session_stats::Of(id, f)) continue;
+            for (size_t c = 0; c < nCols; ++c) statW[c] = std::max(statW[c], g.TextWidth(FONT_SMALL, cols[c].text(f)));
+        }
+        float sum = 14 * s + statName + 20 * s;
+        for (float w : statW) sum += w + 20 * s;
+        need = std::max(need, sum);
+    }
     float W = std::min(std::max(820 * s, need + 2 * pad), g.Width() - 32 * s), cw = W - 2 * pad;
     std::vector<weapon_gift::Owned> guns = g_giveTo != 0xFF && g_giveGun ? weapon_gift::Ours() : std::vector<weapon_gift::Owned>{};
-    float giftH = g_giveTo == 0xFF ? 0.0f : 12 * s + sh + 8 * s + rowH + (guns.empty() ? 0.0f : 8 * s + rowH);
+    float giftH = g_voiceOf != 0xFF ? 12 * s + sh + 8 * s + rowH : g_giveTo == 0xFF ? 0.0f : 12 * s + sh + 8 * s + rowH + (guns.empty() ? 0.0f : 8 * s + rowH);
+    float statRow = sh + 10 * s, statsH = g_stats ? 12 * s + sh + 8 * s + who.size() * statRow : 0.0f;
+    giftH += statsH;
     float H = 24 * s + mh + 18 * s + ch + 8 * s + rows * (rowH + gap) + giftH + 14 * s + sh + 14 * s + rowH + 20 * s;
     float x = (g.Width() - W) * 0.5f, y = std::max(16 * s, (g.Height() - H) * 0.45f);  // under the contest's board on top
     float cx = x + pad, cy = y + 24 * s;
     w::BeginFrame();
-    g.Rect(x, y, W, H, 0xF0000000);
+    g.Rect(x, y, W, H, w::Background(0xF0000000));
     g.RectOutline(x, y, W, H, kSaLine, std::max(1.0f, s));
     g.Text(FONT_MENU, cx, cy, TR("Игроки", "Players"), kSaBlue, TEXT_SHADOW);
     g.Text(FONT_SMALL, cx + cw, cy + (mh - sh) * 0.5f, net.ServerName(), kSaMuted, TEXT_RIGHT | TEXT_SHADOW);
@@ -204,9 +286,11 @@ void RenderPlayersMenu() {
             bool gun = GunButton(colAct, by, bs, inGame), cash = MoneyButton(colAct + bs + bgap, by, bs, inGame);
             if (tp && GoButton(colAct + 2 * (bs + bgap), by, bs, inGame, false)) teleport::Command("tp", {std::to_string(id)});
             if (tp && GoButton(colAct + 3 * (bs + bgap), by, bs, inGame, true)) teleport::Command("tphere", {std::to_string(id)});
+            if (VoiceButton(cx + cw - bs, by, bs, VoicePlayerMuted(id), g_voiceOf == id)) g_voiceOf = g_voiceOf == id ? 0xFF : id, g_giveTo = 0xFF;
             if (gun || cash) {
                 g_giveTo = g_giveTo == id && g_giveGun == gun ? 0xFF : id;
                 g_giveGun = gun;
+                g_voiceOf = 0xFF;
                 g_amount.clear();
                 if (auto ours = weapon_gift::Ours(); gun && !ours.empty()) g_gun = ours[0].type, g_amount = Rounds(ours[0].ammo);
                 if (g_giveTo != 0xFF) w::SetFocus("amount");
@@ -217,7 +301,48 @@ void RenderPlayersMenu() {
     row(net.MyId(), Cfg().nickname, net.IsHost(), net.Rtt(), true);
     for (auto& [id, p] : net.Peers()) row(id, p.name, p.isHost, p.ping, false);
 
-    if (g_giveTo != 0xFF && g_giveGun) {  // which weapon of ours, and how many of its rounds
+    if (g_stats) {  // the session's figures, each player's as its game counts them (features/session-stats)
+        cy += 12 * s - gap;
+        float colX = cx + cw;  // right edges, from the right
+        std::vector<float> right(nCols);
+        for (size_t c = nCols; c-- > 0;) right[c] = colX, colX -= statW[c] + 20 * s;
+        g.Text(FONT_SMALL, cx + 14 * s, cy, TR("Эта сессия", "This session"), kSaMuted, TEXT_SHADOW);
+        for (size_t c = 0; c < nCols; ++c) g.Text(FONT_SMALL, right[c], cy, StatHead((int)c), kSaMuted, TEXT_RIGHT | TEXT_SHADOW);
+        cy += sh + 8 * s;
+        for (auto& [id, name] : who) {
+            g.Rect(cx, cy, cw, statRow - 2 * s, 0xFF090C10);
+            float ty = cy + (statRow - 2 * s - sh) * 0.5f;
+            bool me = id == net.MyId();
+            g.Text(FONT_SMALL, cx + 14 * s, ty, label(id, name), me ? 0xFFFFFFFF : kText, TEXT_SHADOW);
+            session_stats::Figures f;
+            bool known = session_stats::Of(id, f);
+            for (size_t c = 0; c < nCols; ++c)
+                g.Text(FONT_SMALL, right[c], ty, known ? cols[c].text(f) : std::string("-"), c == nCols - 1 ? kSaGreen : kText,
+                       TEXT_RIGHT | TEXT_SHADOW);
+            cy += statRow;
+        }
+        cy += gap;
+    }
+
+    if (g_voiceOf != 0xFF) {  // how loud that player is here, saved by the nickname
+        cy += 12 * s - gap;
+        float vol = VoicePlayerVolume(g_voiceOf);
+        bool muted = VoicePlayerMuted(g_voiceOf);
+        std::string who = net.PeerName(g_voiceOf);
+        g.Text(FONT_SMALL, cx, cy,
+               muted ? Format(TR("Вы не слышите игрока %s", "You do not hear %s"), who.c_str())
+                     : Format(TR("Громкость голоса %s: %d%%", "Voice volume of %s: %d%%"), who.c_str(), (int)(vol * 100.0f + 0.5f)),
+               muted ? kSaRed : kSaMuted, TEXT_SHADOW);
+        cy += sh + 8 * s;
+        const char* mute = muted ? TR("Включить звук", "Unmute") : TR("Заглушить", "Mute");
+        float mx = cx + cw - g.TextWidth(FONT_MENU, mute);
+        bool done = w::Slider("voice", cx, cy + (rowH - 22 * s) * 0.5f, mx - room - cx, 22 * s, vol, 0.0f, 2.0f);
+        if (vol != VoicePlayerVolume(g_voiceOf)) SetVoicePlayer(g_voiceOf, vol, false);  // dragged: heard again too
+        if (w::Button("mute", mx - room, cy, g.TextWidth(FONT_MENU, mute) + 2 * room, rowH, mute))
+            SetVoicePlayer(g_voiceOf, vol, !muted), done = true;
+        if (done) flow::SaveConnectSettings();
+        cy += rowH;
+    } else if (g_giveTo != 0xFF && g_giveGun) {  // which weapon of ours, and how many of its rounds
         if (guns.empty()) guns = weapon_gift::Ours();  // opened in this frame
         cy += 12 * s - gap;
         const char* give = TR("Передать", "Give");
@@ -275,6 +400,8 @@ void RenderPlayersMenu() {
     const char* close = TR("Закрыть", "Close");
     float closeX = cx + cw - g.TextWidth(FONT_MENU, close);
     bool closing = w::Button("close", closeX - room, cy, g.TextWidth(FONT_MENU, close) + 2 * room, rowH, close);
+    const char* stats = g_stats ? TR("Скрыть статистику", "Hide stats") : TR("Статистика", "Stats");
+    if (w::Button("stats", cx, cy, g.TextWidth(FONT_MENU, stats) + 2 * room, rowH, stats)) g_stats = !g_stats;
     w::EndFrame();
     w::DrawCursor();
     if (closing) SetPlayersMenuVisible(false);

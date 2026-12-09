@@ -15,8 +15,12 @@ namespace coop::proto {
 
 constexpr int kMaxPlayers = 4;  // the host chooses 2 to 4 creating the game (the copies take turns in CWorld::Players[1])
 constexpr uint8_t kServerId = 255;
+// ENet's disconnect data of a server that stops because its host left: the players do not try to get back in
+constexpr uint32_t kServerStops = 1;
 constexpr size_t kMaxChatLen = 160;
 constexpr size_t kWorldChunk = 16 * 1024;
+constexpr size_t kFilePiece = 16 * 1024;   // G_SKIN_FILES
+constexpr size_t kMaxModList = 200 * 1024;  // C_MODS
 
 enum Channel : uint8_t {
     CH_RELIABLE = 0,  // ordered, reliable: events
@@ -40,6 +44,8 @@ enum MsgId : uint8_t {
     C_WORLD_NEWGAME = 10,    // host: it plays a new game's prologue (no save of it can exist yet)
     C_WORLD_FOLLOW = 11,     // host: the prologue is over but cannot be saved yet: partners follow in a new game
     C_GAME_ID = 12,          // host: u32 game it plays (0 = unknown save): the partners' profiles are per game
+    C_MODS = 13,             // host: bytes its modloader mods (features/mod-check; opaque for the server). Servers of SA:COOP
+                             // 0.3.5 and older drop it, their partners join with no check
 
     // ---- server -> client ----
     S_WELCOME = 20,          // see Welcome
@@ -59,6 +65,7 @@ enum MsgId : uint8_t {
     S_INVITE = 34,           // str invite code for internet play (when the server learned its public address)
     S_WORLD_NEWGAME = 35,    // to a partner: start a new game and join the host where the prologue left it
     S_WORLD_WAIT = 36,       // to a partner: the host plays a new game's prologue, keep waiting
+    S_MODS = 37,             // bytes the host's C_MODS: to a partner right after its S_WELCOME, to all when it changes
 
     // ---- relayed game messages (client <-> client) ----
     G_FIRST = 64,
@@ -283,6 +290,24 @@ enum MsgId : uint8_t {
                               // own game knocks its player off with the same one. A game with no handler for it (before
                               // 28.11) gets off the bike as before: no new protocol version
 
+    G_SKIN_FILES = 191,       // reliable (CH_BULK): the players' own skins sent to who lacks them (features/skin-share): u8 to
+                              // (255 all; our server sends it to that player only, an older one to everybody), u8 op;
+                              // 1 list: u16 n, n x {str name, 4 x (u32 size, u32 crc): .dff, .txd, .ini, .rgba, size 0 for
+                              // none}; 2 want: str name, u8 file, u32 offset; 3 piece: str name, u8 file, u32 offset, u16
+                              // the sender's ping, bytes; 4 no such file any more: str name. A game without a handler for
+                              // it neither asks nor is asked: no new protocol version
+
+    G_PERSONAL_CAR = 192,     // reliable: the sender's personal vehicle (entities/personal-car): u8 out, u16 its net id (0: not
+                              // networked now), u8 kind (car, bike, boat, plane, helicopter), str plate, vec3 where, u8 its
+                              // player sits in it; on a change, as it moves (once a second) and every 15 s. A game without a
+                              // handler for it shows an ordinary car: no new protocol version
+    G_CAR_DESPAWN = 193,      // reliable: the sender's personal vehicle goes whoever sits in it: u16 its net id. Each game takes
+                              // its own player out where it sits, the game that runs it deletes it
+    G_ORPHAN_CAR = 194,       // reliable: the personal vehicle of a player who left, run by the sender's game: u16 its net id,
+                              // str its player's nickname, str plate, u8 kind. Open to all and nobody's personal one; once
+                              // that player is back it is locked, emptied and gone in 30 s (not with the free spawner)
+    G_SESSION_STATS = 195,    // reliable: the sender's figures of this session (features/session-stats), every 5 s
+
     G_VOICE = 200,            // unreliable: voice frame
     G_LAST = 255,
 };
@@ -346,6 +371,8 @@ struct Welcome {
     // the host plays on a phone (the server runs inside its game): its world cannot come as a PC save, a partner plays
     // its own with the host's story in it (G_HOST_VARS)
     bool phoneHost = false;
+    bool fileRelay = false;  // the server sends G_SKIN_FILES to its addressee only and counts it apart (older ones: no)
+    bool vehicleSpawner = false;  // every player may call any vehicle (the F5 window's second tab; the host's choice)
     std::vector<PlayerEntry> players;  // already connected players (excluding you)
 
     void Write(Writer& w) const {
@@ -366,6 +393,8 @@ struct Welcome {
         w.Bool(sharedLife);
         w.Bool(partnerCheats);
         w.Bool(phoneHost);
+        w.Bool(fileRelay);
+        w.Bool(vehicleSpawner);
     }
     bool Read(Reader& r) {
         yourId = r.U8();
@@ -388,6 +417,8 @@ struct Welcome {
         sharedLife = r.Bool();
         partnerCheats = r.Remaining() ? r.Bool() : true;
         phoneHost = r.Remaining() ? r.Bool() : false;
+        fileRelay = r.Remaining() ? r.Bool() : false;
+        vehicleSpawner = r.Remaining() ? r.Bool() : false;
         return r.Ok();
     }
 };

@@ -1709,6 +1709,7 @@ void Players::HandleTeleport(uint8_t from, Reader& r) {
     CPlayerPed* me = FindPlayerPed(0);
     int handle = GetPedRef(me);
     CVector was = me->GetPosition();
+    if (area != 0 && me->InVehicle()) Cmd(0x0362).I(handle).F(pos.x).F(pos.y).F(pos.z).Run();  // WARP_CHAR_FROM_CAR_TO_COORD: into a building on foot
     Cmd(0x04BB).I(area).Run();                 // SET_AREA_VISIBLE
     Cmd(0x0860).I(handle).I(area).Run();       // SET_CHAR_AREA_VISIBLE
     Cmd(0x00A1).I(handle).F(pos.x).F(pos.y).F(pos.z).Run();  // SET_CHAR_COORDINATES
@@ -2947,27 +2948,9 @@ bool Players::OnCommand(const std::string& cmd, const std::vector<std::string>& 
 }
 
 bool Players::TeleportAllowed(const RemotePlayer& other, bool bring) {
-    CPlayerPed* me = FindPlayerPed(0);
-    // into a building only through its door: one teleported in skipped the game's entry (the interior's people, its
-    // light, the door), and the two games saw that interior differently. The host's story mission is the exception: it
-    // takes the host to places with no door at all (a plane's hold in "Stowaway"), and the partner belongs there.
-    if (!bring && other.state.area != 0) {
-        if (other.id != Net().HostId() || !HostMissionRecent(0)) {
-            ui::TheChat().AddError(TR("Нельзя переместиться к напарнику, пока он в здании.",
-                                      "You cannot go over to your partner while they are inside a building."));
-            return false;
-        }
-        if (me->InVehicle()) {
-            ui::TheChat().AddError(TR("Выйдите из машины, чтобы переместиться к напарнику в здание.",
-                                      "Get out of the vehicle to go over to your partner inside a building."));
-            return false;
-        }
-    }
-    if (bring && me->AreaCode() != 0) {
-        ui::TheChat().AddError(TR("Нельзя позвать напарника к себе, пока вы в здании.",
-                                  "You cannot bring your partner over while you are inside a building."));
-        return false;
-    }
+    // Into a building too (the user's word of 09.12): on foot, as through its door (UseStreetDoor), as the host's story
+    // mission took the partner to places with no door at all (a plane's hold in "Stowaway"). The one moved gets out of
+    // its vehicle first (GoToPlayer, HandleTeleport).
     if (bring && OwnCarFrozen()) {
         ui::TheChat().AddError(TR("Сейчас позвать напарника к себе нельзя: миссия держит вас на месте.",
                                   "You cannot bring your partner over now: the mission holds you in place."));
@@ -2983,7 +2966,8 @@ bool OwnCarFrozen() {
 }
 
 void Players::GoToPlayer(const RemotePlayer& other) {
-    GoTo(other, other.state.pos + CVector{1.0f, Net().Peers().size() > 1 ? (float)Net().MyId() : 0.0f, 0});  // two going at once
+    // two going at once; into a building on foot
+    GoTo(other, other.state.pos + CVector{1.0f, Net().Peers().size() > 1 ? (float)Net().MyId() : 0.0f, 0}, other.state.area != 0);
     ui::TheChat().AddSystem(Format(TR("Вы переместились к %s.", "You went over to %s."), Net().PeerName(other.id).c_str()));
 }
 

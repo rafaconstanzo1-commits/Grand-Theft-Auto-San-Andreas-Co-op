@@ -36,6 +36,7 @@ public:
     // Set when a Connected -> Disconnected transition happened (cleared by the caller).
     bool TakeDisconnectEvent() { return m_disconnectEvent.exchange(false); }
     bool TakeConnectEvent() { return m_connectEvent.exchange(false); }
+    uint32_t CloseData() const { return m_closeData.load(); }  // what the server ended the connection with (0: it was lost)
     uint64_t BytesIn() const { return m_bytesIn.load(); }
     uint64_t BytesOut() const { return m_bytesOut.load(); }
     // the last connect by an invite code could not reach its channel (ntfy.sh): the host never heard of us
@@ -48,7 +49,7 @@ private:
     std::thread m_thread;
     std::atomic<bool> m_quit{false};
     std::atomic<State> m_state{State::Idle};
-    std::atomic<uint32_t> m_rtt{0};
+    std::atomic<uint32_t> m_rtt{0}, m_closeData{0};
     std::atomic<bool> m_disconnectEvent{false};
     std::atomic<bool> m_connectEvent{false};
     std::atomic<uint64_t> m_bytesIn{0}, m_bytesOut{0};

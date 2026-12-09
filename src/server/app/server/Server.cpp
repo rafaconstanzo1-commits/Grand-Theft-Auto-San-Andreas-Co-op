@@ -112,7 +112,17 @@ void Server::Run() {
         }
     }
     for (auto& p : m_players)
-        if (p.used && p.peer) enet_peer_disconnect(p.peer, 0);
+        if (p.used && p.peer) enet_peer_disconnect(p.peer, kServerStops);
+    // until they confirm it, a moment at most: one lost packet, and a player tried for minutes to get back into a game
+    // that is no more
+    auto waiting = [&] {
+        for (size_t i = 0; i < m_host->peerCount; ++i)
+            if (m_host->peers[i].state == ENET_PEER_STATE_DISCONNECTING) return true;
+        return false;
+    };
+    ENetEvent ev;
+    for (uint64_t until = NowMs() + 600; NowMs() < until && waiting();)
+        if (enet_host_service(m_host, &ev, 20) > 0 && ev.type == ENET_EVENT_TYPE_RECEIVE) enet_packet_destroy(ev.packet);
     enet_host_flush(m_host);
     m_internet.Stop();
     enet_host_destroy(m_host);
@@ -212,6 +222,7 @@ void Server::Leave(Player& p, LeaveReason why, const std::string& reason) {
     p = Player{};
     p.id = id;
     m_worldWaiters.erase(std::remove(m_worldWaiters.begin(), m_worldWaiters.end(), id), m_worldWaiters.end());
+    if (wasHost) m_mods.clear();  // the next host says its own
     if (!wasJoined) return;
     Writer w(S_PLAYER_LEAVE);
     w.U8(id);
@@ -282,6 +293,13 @@ void Server::OnPacket(ENetPeer* peer, uint8_t channel, const uint8_t* data, size
         case C_GAME_ID: {
             uint32_t game = r.U32();
             if (r.Ok() && p->isHost) SwitchGame(game);
+            break;
+        }
+        case C_MODS: {
+            auto mods = r.Bytes(kMaxModList);
+            if (!r.Ok() || !p->isHost) break;
+            m_mods = std::move(mods);
+            SendMods(nullptr);
             break;
         }
         case C_WORLD_FOLLOW:
@@ -420,11 +438,14 @@ void Server::Join(Player& p, const Hello& h, const std::string& name) {
     wel.partnerTeleport = m_cfg.partnerTeleport;
     wel.sharedLife = m_cfg.sharedLife;
     wel.partnerCheats = m_cfg.partnerCheats;
+    wel.vehicleSpawner = m_cfg.vehicleSpawner;
     wel.phoneHost = m_cfg.phoneHost;
+    wel.fileRelay = true;
     wel.worldAvailable = !m_world.empty();
     Writer w(S_WELCOME);
     wel.Write(w);
     net::Send(p.peer, CH_RELIABLE, w);
+    if (!p.isHost) SendMods(&p);  // before the world it asks for: its game may turn back
 
     Writer j(S_PLAYER_JOIN);
     j.U8(p.id);
@@ -498,7 +519,10 @@ void Server::HandleCommand(Player* p, const std::string& text) {
             reply(kColorServer, "В игре: /tp (переместиться к напарнику), /tphere (позвать напарника к себе). Напарник отвечает Y или N",
                   "In the game: /tp (go to your partner), /tphere (bring your partner to you). Your partner answers Y or N");
         reply(kColorServer, "F2: игроки, у кого сколько денег, перевод денег", "F2: the players, their money, giving money");
-        reply(kColorServer, "U: анимации. F4: скины", "U: animations. F4: skins");
+        if (admin || m_cfg.partnerTeleport)
+            reply(kColorServer, "/goto x y z: переместиться в эту точку карты. Просто /goto: где вы сейчас",
+                  "/goto x y z: go to that place on the map. Just /goto: where you are now");
+        reply(kColorServer, "U: анимации. F4: скины. F10: колесо эмоций", "U: animations. F4: skins. F10: the emote wheel");
     } else if (cmd == "players" || cmd == "status") {
         for (auto& o : m_players) {
             if (!o.joined) continue;
@@ -743,6 +767,14 @@ void Server::SendProfile(Player& p) {
     net::Send(p.peer, CH_RELIABLE, w);
 }
 
+void Server::SendMods(Player* to) {
+    if (m_mods.empty()) return;
+    Writer w(S_MODS);
+    w.Bytes(m_mods.data(), m_mods.size());
+    for (auto& o : m_players)
+        if (o.joined && !o.isHost && (!to || to == &o)) net::Send(o.peer, CH_RELIABLE, w);
+}
+
 void Server::SendInvite(Player* to) {
     std::string code = m_internet.Code();
     if (code.empty()) return;
@@ -797,8 +829,15 @@ void Server::Relay(Player& from, uint8_t channel, const uint8_t* data, size_t si
     // A peer that floods: what it sends waits here for each of the others to take it, and a 32-bit server's memory ends
     // in minutes (ENet aborts with none left). 8 MB in 10 s is many times what a game in the thick of traffic sends.
     uint64_t now = NowMs();
-    if (now - from.relayWindowMs > 10000) from.relayWindowMs = now, from.relayBytes = 0;
-    if ((from.relayBytes += size) > 8 * 1024 * 1024) return Kick(from, "слишком много данных", "too much data");
+    if (now - from.relayWindowMs > 10000) from.relayWindowMs = now, from.relayBytes = from.fileBytes = 0;
+    // Skins' files go to the one who asked for them, piece by piece as it asks. Counted apart: their size would end the
+    // game's own traffic's allowance.
+    bool files = data[0] == G_SKIN_FILES;
+    if (files && size < 3) return;
+    uint8_t to = files ? data[1] : kServerId;
+    if (files) {
+        if ((from.fileBytes += size) > 64 * 1024 * 1024) return Kick(from, "слишком много данных", "too much data");
+    } else if ((from.relayBytes += size) > 8 * 1024 * 1024) return Kick(from, "слишком много данных", "too much data");
     // [id][sender][payload]
     ENetPacket* pkt = enet_packet_create(nullptr, size + 1, flags & (ENET_PACKET_FLAG_RELIABLE | ENET_PACKET_FLAG_UNSEQUENCED));
     pkt->data[0] = data[0];
@@ -806,7 +845,7 @@ void Server::Relay(Player& from, uint8_t channel, const uint8_t* data, size_t si
     memcpy(pkt->data + 2, data + 1, size - 1);
     bool sent = false;
     for (auto& o : m_players) {
-        if (!o.joined || &o == &from) continue;
+        if (!o.joined || &o == &from || (to != kServerId && o.id != to)) continue;
         // states for a player still loading or in the menu piled up there and came stale all at once (voice goes on:
         // players talk while one of them loads)
         if (channel == CH_STATE && o.status != STATUS_INGAME) continue;
