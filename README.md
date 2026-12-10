@@ -322,8 +322,8 @@ como por la puerta del edificio, y quien está en un vehículo se baja antes.
 Los peatones pueden llevar objetos y hacer pequeñas rutinas según su tipo y el clima. En varios bares aparecen clientes,
 coches y actividades; también hay ratas junto a la basura y bandadas de palomas en espacios abiertos. Esta simulación
 es local a cada juego, se pausa en situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar
-en F9. Los modelos y animaciones externos que necesita esta función no se redistribuyen en este repositorio mientras
-no se haya verificado su permiso de redistribución.
+en F9. Los modelos y animaciones que usa esta función se incluyen en `assets/living/`; su procedencia y atribución se
+detallan en [HISTORIAL.md](HISTORIAL.md).
 
 ### Conexión
 
@@ -549,6 +549,8 @@ protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - [Font Awesome Free](https://fontawesome.com) (licencia CC BY 4.0): el icono de micrófono del chat de voz,
   `src/client/features/voice/ui/microphone.svg`.
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): el compilador, que se descarga al compilar.
+- Los recursos de vida ambiental proceden de Busy Pedestrians: Peds Events Project, Rats at the trash can y Birds,
+  de ArtemQa146. Los archivos usados por el mod están en `assets/living/`; el paquete de Birds está en `birds/`.
 - Las animaciones de la pestaña Paquetes (`package/coop/packs`) vienen de mods de otros autores, solo las animaciones
   nuevas de cada uno: Salute de KOT33 ([LibertyCity](https://libertycity.net/files/gta-san-andreas/94399-salute.html)), el saludo de GTA V de Alexander (Skone Modding)
   ([LibertyCity](https://libertycity.net/files/gta-san-andreas/98406-military-greeting-mod-gta-v-to-sa.html)), rap de Aleksey_Move

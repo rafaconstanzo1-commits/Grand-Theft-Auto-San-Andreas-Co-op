@@ -244,7 +244,7 @@ Cada entrada lleva la fecha, la versión, qué se hacía, qué pasó y cómo se 
 - Con dos monitores, el juego muestra "Device Selection" al arrancar. Si se tarda en aceptar, queda un aviso "main thread not responding" en `crash.log`; no es un crash.
 - Siguen sin español los comentarios de `coop.ini` y `server.ini` y la consola del servidor (en ruso), y los nombres de las misiones en la lista de partidas (en inglés).
 - Vida ambiental: la posición de cada objeto en la mano sale de los scripts originales y no se revisó de cerca en el juego. Los peatones compartidos con otro jugador hacen allá la misma animación, pero sin el objeto en la mano.
-- Vida ambiental: los modelos y la animación son de Busy Pedestrians, Rats at the trash can y Birds (ArtemQa146). No se comprobó si su autor permite redistribuirlos dentro de SA:Together.
+- Vida ambiental: los modelos y la animación son de Busy Pedestrians, Rats at the trash can y Birds (ArtemQa146). El usuario confirmó que cuenta con permiso para redistribuirlos.
 - Fauna: las ratas y las palomas no se pueden matar (no son entidades) y no se ven en los juegos de los demás jugadores; cada juego tiene las suyas.
 
 ## Cambios
