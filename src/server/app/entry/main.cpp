@@ -36,9 +36,9 @@ static BOOL WINAPI CtrlHandler(DWORD type) {
 
 static void WriteDefaultConfig(const std::wstring& path) {
     const char* text =
-        "; Настройки сервера SA:COOP\r\n"
+        "; Настройки сервера SA:Together\r\n"
         "[server]\r\n"
-        "name = SA:COOP server\r\n"
+        "name = SA:Together server\r\n"
         "port = 7788\r\n"
         "; Оставьте пустым, если пароль не нужен.\r\n"
         "password =\r\n"
@@ -122,7 +122,7 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--probe-audio")) return ProbeAudio();
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
-    SetConsoleTitleW(L"SA:COOP server");
+    SetConsoleTitleW(L"SA:Together server");
 
     std::wstring dir = ModuleDir();
     std::wstring configPath = dir + L"server.ini";

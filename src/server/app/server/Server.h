@@ -15,7 +15,7 @@
 namespace coop::server {
 
 struct Config {
-    std::string name = "SA:COOP server";
+    std::string name = "SA:Together server";
     std::string password;
     std::string motd = "Добро пожаловать! Чтобы увидеть список команд, напишите /help.";
     bool friendlyFire = false;  // the players can hurt each other

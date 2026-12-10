@@ -1,4 +1,4 @@
-# SA:Together
+# SA:Together v1.0
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
@@ -16,18 +16,17 @@ las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 ![CJ y su compañero de chaqueta verde junto a un muro que acaban de grafitear](docs/images/hero.jpg)
 
-## Lo que distingue a SA:Together
+## Lo que distingue a SA:Together v1.0
 
 ### Jugabilidad
 
-- Hasta cuatro jugadores comparten misiones, cinemáticas, actividades y el mundo; cada uno conserva su personaje y
-  progreso.
-- Vehículos y aeronaves personales, skins propias y compartidas, rueda de gestos, estadísticas de sesión y desafíos
-  compatibles para hasta cuatro jugadores.
-- Interfaz en español, reconexión automática, teletransportes que funcionan también entre interiores y nivel de
-  búsqueda compartido entre compañeros cercanos.
-- El mundo puede tener vida ambiental: peatones con objetos y rutinas, actividad en bares, ratas y bandadas de palomas.
-  Se puede ajustar o apagar desde el menú.
+- Modo cooperativo para hasta cuatro jugadores, con sincronización del mundo y las misiones, y nivel de búsqueda
+  compartido (`SharedWanted`) entre compañeros cercanos.
+- Interfaz propia en español (F9) con paleta ámbar; teletransportes `/tpm` y `/tpq`, autos personales y aeronaves con
+  helipuertos y hangares (`PersonalCars`).
+- Desafíos multijugador de 2 a 4 jugadores (`Contest`), además de actividades, carreras, skins propias y rueda de gestos.
+- Sistema ambiental 100 % local `living-world`: peatones con accesorios y rutinas, fauna urbana y vida en los bares
+  (`BarLife`), incluidos vehículos que los jugadores pueden robar.
 
 ### Tecnología
 
@@ -296,11 +295,11 @@ vez: durante una clase el auto del otro jugador no se ve y no estorba.
   <img src="docs/images/pool.gif" width="49%" alt="El host y el compañero juegan billar">
 </p>
 
-Una actividad se puede convertir en competencia. Dentro de los 20 segundos desde que empieza presiona U, y los demás
-jugadores reciben un desafío (Y: sí, N: no). El primero que acepta juega lo mismo en su propio juego. Mientras dura la
-competencia, los dos resultados se ven arriba en la pantalla, y al final cada jugador sabe quién ganó. Las
-competencias funcionan con básquetbol, billar, blackjack, ruleta, la rueda de la fortuna, el baile en un club, el
-concurso de lowriders, los eventos del estadio, las carreras y los triatlones.
+Una actividad se puede convertir en competencia (`Contest`). Dentro de los 20 segundos desde que empieza presiona U,
+y los demás jugadores reciben un desafío (Y: sí, N: no). De dos a cuatro jugadores pueden competir en la misma
+actividad; los resultados aparecen arriba en la pantalla y al final cada uno sabe quién ganó. Las competencias
+funcionan con básquetbol, billar, blackjack, ruleta, la rueda de la fortuna, el baile en un club, el concurso de
+lowriders, los eventos del estadio, las carreras y los triatlones.
 
 <p align="center">
   <img src="docs/images/club.gif" width="49%" alt="Una competencia de baile: el host y el compañero bailan en un club, con los dos puntajes arriba">
@@ -318,11 +317,11 @@ como por la puerta del edificio, y quien está en un vehículo se baja antes.
 
 ### Vida ambiental
 
-Los peatones pueden llevar objetos y hacer pequeñas rutinas según su tipo y el clima. En varios bares aparecen clientes,
-coches y actividades; también hay ratas junto a la basura y bandadas de palomas en espacios abiertos. Esta simulación
-es local a cada juego, se pausa en situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar
-en F9. Los modelos y animaciones que usa esta función se incluyen en `assets/living/`; su procedencia y atribución se
-detallan en la sección «Código de terceros».
+El sistema `living-world` corre localmente en cada juego: los peatones pueden llevar objetos y hacer pequeñas rutinas
+según su tipo y el clima; hay ratas junto a la basura y bandadas de palomas en espacios abiertos. `BarLife` añade
+clientes y actividades en varios bares, además de coches que los jugadores pueden robar. La simulación se pausa en
+situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar en F9. Los modelos y animaciones
+se incluyen en `assets/living/`; su procedencia y atribución se detallan en «Código de terceros».
 
 ### Conexión
 
@@ -370,17 +369,17 @@ vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero gana
 ## Instalación
 
 Se necesita GTA San Andreas versión 1.0 US, limpio o con mods. Si tu juego es de Steam o del Rockstar Games Launcher,
-primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader.
+primero bájalo a la 1.0 US, por ejemplo con GTA SA Downgrader. Descarga el archivo
+[`SA-Together-v1.0.zip`](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases) desde
+[Releases](https://github.com/rafaconstanzo1-commits/Grand-Theft-Auto-San-Andreas-Co-op/releases).
 
-1. Descarga `SA-COOP.zip` desde la página [Releases](../../releases) de este repositorio (o compílalo, ver más abajo) y
-   descomprímelo en la carpeta del juego, de modo que `coop.asi`, `install.bat` y la carpeta `coop` queden junto a
-   `gta_sa.exe`.
-2. Ejecuta `install.bat`. En un juego limpio instala un cargador de plugins ASI, y en uno que ya tiene uno (por ejemplo
-   el que trae Widescreen Fix) no cambia nada.
-3. Inicia el juego. La ventana de SA:COOP se abre en el menú principal, y después se abre con F9. Escribe tu apodo.
-   Para ver la ventana en español, haz clic en ES arriba a la derecha.
+1. Extrae el `.zip` en la carpeta raíz del juego, junto a `gta_sa.exe`; deben quedar allí `coop.asi`, `install.bat` y
+   la carpeta `coop`.
+2. Si el juego todavía no tiene cargador ASI, ejecuta `install.bat` desde esa carpeta. Si ya tiene uno (por ejemplo, el
+   que trae Widescreen Fix), no hace falta instalar otro.
+3. Inicia el juego y abre la interfaz con F9. Escribe tu apodo y elige ES arriba a la derecha si no aparece en español.
 
-El paquete también trae una guía detallada en ruso, `Инструкция.txt`.
+El historial de esta entrega está en [HISTORIAL.md](HISTORIAL.md).
 
 Para actualizar, descomprime el nuevo paquete sobre los archivos anteriores. Tu configuración y el progreso de los
 compañeros se conservan, y no hace falta volver a ejecutar `install.bat`. Todos los jugadores deben actualizar: las
