@@ -86,6 +86,7 @@ bool ClientConfig::Load(const std::wstring& coopDirectory) {
     partnerArrow = ini.GetBool("game", "partner_arrow", partnerArrow);
     nameTags = ini.GetBool("game", "name_tags", nameTags);
     gps = ini.GetBool("game", "gps", gps);
+    livingWorld = std::clamp(ini.GetInt("game", "living_world", livingWorld), 0, 3);
     partyHud = ini.GetBool("game", "party_hud", partyHud);
     partnerCars = ini.GetBool("game", "partner_vehicles", partnerCars);
     menuOpacity = ini.GetFloat("game", "menu_opacity", menuOpacity);

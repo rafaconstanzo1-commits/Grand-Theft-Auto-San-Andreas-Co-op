@@ -5,7 +5,7 @@
 // by itself. A wreck is not lost: it is bought back. Aircraft are kept in the hangars of Las Venturas airport and Verdant
 // Meadows, and left before the hangars of Los Santos and San Fierro (whose doors are painted on); a helicopter on any
 // helipad too. A plane comes out on the runway of the nearest airport the story has opened, a helicopter on the nearest
-// helipad reached on foot. Where aircraft are kept but on the helipads, a workshop paints and repairs ours.
+// helipad reached on foot. Where aircraft are kept, a workshop paints and repairs ours (on a helipad, a helicopter).
 #include <cstdint>
 #include <string>
 #include <vector>

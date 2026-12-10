@@ -13,11 +13,36 @@ jugador es el host: el juego corre sobre su partida guardada y es quien inicia l
 y juegan en el mismo mundo con personajes propios, con su propio dinero, habilidades y aspecto.
 
 Este repositorio es un fork de [SA:COOP 0.3.5](https://github.com/Karimov-Akbar/sa-coop), publicado bajo licencia MIT.
-Conserva todo lo del original y agrega la interfaz en español, vehículos y aeronaves personales, skins compartidas
-entre jugadores, reconexión automática, estadísticas y más. El resumen de lo nuevo, con capturas, está en
-[docs/FORK.md](docs/FORK.md), y el historial de cambios, decisiones y pruebas, en [HISTORIAL.md](HISTORIAL.md).
+Conserva el juego cooperativo de la historia y suma mejoras de jugabilidad, conexión y sincronización. El resumen de
+las funciones con capturas está en [docs/FORK.md](docs/FORK.md), y el historial de cambios, decisiones y pruebas, en
+[HISTORIAL.md](HISTORIAL.md).
 
 ![CJ y su compañero de chaqueta verde junto a un muro que acaban de grafitear](docs/images/hero.jpg)
+
+## Lo que distingue a SA:Together
+
+### Jugabilidad
+
+- Hasta cuatro jugadores comparten misiones, cinemáticas, actividades y el mundo; cada uno conserva su personaje y
+  progreso.
+- Vehículos y aeronaves personales, skins propias y compartidas, rueda de gestos, estadísticas de sesión y desafíos
+  compatibles para hasta cuatro jugadores.
+- Interfaz en español, reconexión automática, teletransportes que funcionan también entre interiores y nivel de
+  búsqueda compartido entre compañeros cercanos.
+- El mundo puede tener vida ambiental: peatones con objetos y rutinas, actividad en bares, ratas y bandadas de palomas.
+  Se puede ajustar o apagar desde el menú.
+
+### Tecnología
+
+- Cliente ASI de 32 bits para GTA San Andreas 1.0 US; el código del juego se integra mediante hooks, sin reemplazar los
+  archivos del juego.
+- Servidor separado y liviano: no ejecuta GTA. ENet transporta los mensajes y el servidor retransmite los eventos de
+  juego entre clientes; el host coordina la historia.
+- Canales separados para eventos confiables, estados frecuentes, voz y transferencias. La propiedad de entidades
+  permite distribuir la sincronización de peatones y vehículos entre jugadores.
+- Conexión por Internet con descubrimiento de dirección y apertura de puertos cuando la red lo permite, además de un
+  relé TURN opcional.
+- Compilación automatizada con Python y LLVM-MinGW, más comprobaciones del diseño por capas y de las traducciones.
 
 ## Qué hace el mod
 
@@ -294,6 +319,14 @@ como por la puerta del edificio, y quien está en un vehículo se baja antes.
 
 <p align="center"><img src="docs/images/fork/tp-interior.jpg" alt="Los dos jugadores dentro de Ammu-Nation después de un /tp" width="600"></p>
 
+### Vida ambiental
+
+Los peatones pueden llevar objetos y hacer pequeñas rutinas según su tipo y el clima. En varios bares aparecen clientes,
+coches y actividades; también hay ratas junto a la basura y bandadas de palomas en espacios abiertos. Esta simulación
+es local a cada juego, se pausa en situaciones concurridas o durante misiones e interiores, y se puede apagar o ajustar
+en F9. Los modelos y animaciones externos que necesita esta función no se redistribuyen en este repositorio mientras
+no se haya verificado su permiso de redistribución.
+
 ### Conexión
 
 Si se corta la conexión, el juego vuelve a entrar solo durante un máximo de 3 minutos, al mismo lugar y con la misma
@@ -324,6 +357,10 @@ clima, tráfico, peatones y velocidad del juego funcionan para todos, mientras q
 para el jugador que los escribió. El host puede prohibir los trucos a los compañeros con una casilla en la ventana F9.
 Los trucos temáticos, como la fiesta en la playa, cambian los peatones para todos, pero solo el jugador que escribió
 el código recibe la ropa y la katana.
+
+Los compañeros cercanos comparten el nivel de búsqueda: sube al nivel más alto del grupo, pero bajarlo sigue siendo
+individual. Algunos desafíos (baloncesto, casino, baile, lowriders, estadios, carreras y triatlones) admiten hasta
+cuatro jugadores; el billar conserva el formato original de dos.
 
 En F2, el botón "Estadísticas" muestra las de cada jugador en esta sesión: tiempo conectado, muertes, asesinatos,
 vehículos destruidos, kilómetros a pie, al volante y en el aire, y dinero ganado.
@@ -430,7 +467,8 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   del compañero quedan en el mundo común, y cualquier jugador puede recogerlas, como con las del host.
 - Las misiones de la historia y las carreras de Cesar corren en el juego del host: una misión no empieza sin el host
   en el marcador. Ahí espera a los demás hasta que el host presiona Y.
-- El billar y las competencias son para dos. Los demás mientras tanto hacen otra cosa o miran.
+- El billar sigue siendo para dos; solo los desafíos compatibles admiten hasta cuatro. Los demás mientras tanto hacen
+  otra cosa o miran.
 - Durante una misión de la historia del host, el compañero no puede subir a los trenes del host. Fuera de las
   misiones cualquier jugador puede subir a un tren que no maneja otro jugador y manejarlo.
 - El compañero recibe el progreso de la historia (nuevas zonas, gimnasios) al cargar el mundo del host. Esto ocurre en
@@ -503,8 +541,8 @@ src/
 └── common/        protocolo, red, registro y utilidades para los tres
 ```
 
-Una capa solo incluye las capas de abajo y su propia porción, lo que revisa `tools/fsd_check.py`. Cómo funciona el mod
-por dentro y por qué está hecho así se describe en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en ruso).
+Una capa solo incluye las capas de abajo y su propia porción, lo que revisa `tools/fsd_check.py`. La arquitectura y el
+protocolo se describen en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Código de terceros
 

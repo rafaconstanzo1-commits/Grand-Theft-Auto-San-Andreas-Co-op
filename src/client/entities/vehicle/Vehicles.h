@@ -111,6 +111,8 @@ public:
     // a car each game makes of its own at one place as its player comes near (the police impound's, IMPND): not announced
     // while nobody drives it (a copy of the other game's stood on top of it)
     void KeepLocal(game::CVehicle* v);
+    // one of those taken by our player (a bar's parked car stolen): an ordinary car from now on, announced as any other
+    void ReleaseLocal(game::CVehicle* v);
     // a copy that is not here for our player's school: whoever sits in it does not show either
     bool Apart(game::CVehicle* v) {
         NetVehicle* nv = Find(v);

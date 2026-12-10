@@ -54,10 +54,8 @@ enum : uint8_t { OP_ASK = 1, OP_NO = 2, OP_GO = 3, OP_STOP = 4, OP_BUSY = 5, OP_
 constexpr uint64_t kAnswerMs = 20000;
 constexpr float kPairRange = 4.0f;  // the two players stand this close to start a pair
 
-// The players' own animations take the end of the game's animation table (CAnimManager::ms_aAnimations, 2500 places):
-// the game gives each of its blocks its places from the start as the block first loads (1871 in all, our COOPCS 36, a
-// cutscene's 18 at most), and a block loaded after ours took places after them (the table ran past its end).
-constexpr int kTailStart = 2150, kTailEnd = 2500;
+// The players' own animations take the end of the game's animation table (anim::LoadTailBlock), as the ambient life's do
+using anim::kTailStart;
 constexpr size_t kMaxFiles = 32, kMaxFileBytes = 4u << 20, kMaxAllBytes = 16u << 20;
 
 struct Custom {
@@ -68,7 +66,6 @@ struct Custom {
 };
 std::vector<Custom> g_custom, g_packs;
 bool g_customTried = false, g_customBroken = false;
-int g_tailUsed = 0;
 
 std::vector<Emote> g_list;
 Language g_listLanguage = RUSSIAN;
@@ -809,34 +806,14 @@ void LoadOne(const std::wstring& file, std::vector<uint8_t>& bytes, const char* 
     if (block.empty()) return LOGW("%s: %s: the file's name needs Latin letters or digits", what, name.c_str());
     if (Call<0x4D3990, int>(block.c_str()) >= 0) return LOGW("%s: %s: the name %s is taken", what, name.c_str(), block.c_str());
     int n = (int)info.anims.size();
-    if (kTailStart + g_tailUsed + n > kTailEnd || Ref<int32_t>(0xB4EA30) + 3 >= 180)  // CAnimManager::ms_numAnimBlocks
-        return LOGW("%s: no room left for %s (%d animations)", what, name.c_str(), n);
-    // our block with its places at the end of the table, given before the load: the loader keeps a known block's places
-    // (0x4D520A) and only moves the table's count on, set back after it
-    int index = Call<0x4D3E50, int>(block.c_str());  // CAnimManager::RegisterAnimBlock
-    uintptr_t b = anim::Block(index);
-    Ref<int32_t>(b + 0x14) = kTailStart + g_tailUsed;  // FirstAnimIdx
-    Ref<int32_t>(b + 0x18) = n;                        // NumAnims
-    memset(bytes.data() + 8, 0, 24);
-    memcpy(bytes.data() + 8, block.c_str(), block.size());
-    int count = Ref<int32_t>(0xB4EA2C);  // CAnimManager::ms_numAnimations
-    struct RwMemory {
-        uint8_t* start;
-        uint32_t length;
-    } mem{bytes.data(), (uint32_t)bytes.size()};
-    static const char kNoneUncompressed[1][32] = {""};
-    if (void* stream = Call<0x7ECEF0, void*>(3, 1, (void*)&mem)) {  // RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD)
-        Call<0x4D47F0>(stream, false, kNoneUncompressed);           // CAnimManager::LoadAnimFile
-        Call<0x7ECE20, int>(stream, (void*)&mem);                   // RwStreamClose
-    }
-    Ref<int32_t>(0xB4EA2C) = count;
-    if (!anim::BlockLoaded(index)) return LOGW("%s: the game did not take %s", what, name.c_str());
+    int index = anim::LoadTailBlock(bytes, block, n);
+    if (index == -2) return LOGW("%s: no room left for %s (%d animations)", what, name.c_str(), n);
+    if (index < 0) return LOGW("%s: the game did not take %s", what, name.c_str());
     Custom c;
     c.file = Shown(name.substr(0, name.find_last_of('.')));
     c.block = block;
     c.index = index;
     for (auto& a : info.anims) c.anims.push_back(Shown(a));
-    g_tailUsed += n;
     LOGI("%s: %s as block %s (%d animations)", what, name.c_str(), block.c_str(), n);
     into.push_back(std::move(c));
 }

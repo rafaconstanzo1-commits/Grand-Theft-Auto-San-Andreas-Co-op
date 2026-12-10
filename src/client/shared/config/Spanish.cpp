@@ -21,17 +21,17 @@ const Pair kTexts[] = {
     // Core.cpp
     {"There is no animation number %s.", "No hay ninguna animación con el número %s."},
     {"You are not connected to a server.", "No estás en ningún servidor."},
-    {"You are not connected. Press F9 to open the SA:COOP window.",
-     "No estás en ningún servidor. Pulsa F9 para abrir la ventana de SA:COOP."},
-    {"SA:COOP is inside the modloader folder. The game crashes on loading this way: modloader takes the mod's files for "
+    {"You are not connected. Press F9 to open the %s window.",
+     "No estás en ningún servidor. Pulsa F9 para abrir la ventana de %s."},
+    {"%hs is inside the modloader folder. The game crashes on loading this way: modloader takes the mod's files for "
      "the game's own.\n\nMove coop.asi and the coop folder into the game folder, next to gta_sa.exe.\n\nThe game will "
      "close now.",
-     "SA:COOP está dentro de la carpeta modloader. Así el juego se cierra al cargar: modloader toma los archivos del mod "
+     "%hs está dentro de la carpeta modloader. Así el juego se cierra al cargar: modloader toma los archivos del mod "
      "por los del juego.\n\nMueve coop.asi y la carpeta coop a la carpeta del juego, junto a gta_sa.exe.\n\nEl juego se "
      "cerrará ahora."},
-    {"SA:COOP works only with GTA San Andreas 1.0 US.\nIf your game comes from Steam or the Rockstar Games Launcher, "
+    {"%hs works only with GTA San Andreas 1.0 US.\nIf your game comes from Steam or the Rockstar Games Launcher, "
      "downgrade it to 1.0 US\nwith GTA SA Downgrader.\n\nThe mod stays off for now.",
-     "SA:COOP solo funciona con GTA San Andreas 1.0 US.\nSi tu juego es de Steam o de Rockstar Games Launcher, pásalo a "
+     "%hs solo funciona con GTA San Andreas 1.0 US.\nSi tu juego es de Steam o de Rockstar Games Launcher, pásalo a "
      "la versión 1.0 US\ncon GTA SA Downgrader.\n\nPor ahora el mod queda desactivado."},
     {"%s is connecting...", "%s se está conectando..."},
     {"The code for your friend is ready. It is in the F9 window.",
@@ -625,7 +625,6 @@ const Pair kTexts[] = {
     {"you win", "ganas tú"},
     {"%s wins", "gana %s"},
     {"a draw", "empate"},
-    {"You: %s, %s: %s.", "Tú: %s, %s: %s."},
     {"Contest (%s): %s. %s", "Competencia (%s): %s. %s"},
     {"You", "Tú"},
     {"This is another race. The contest is the same one as %s's.",
@@ -650,6 +649,11 @@ const Pair kTexts[] = {
     {"The contest is off: %s is on a mission now.", "Competencia cancelada: %s está ahora en una misión."},
     {"%s is in another contest already.", "%s ya está en otra competencia."},
     {"%s calls the contest off.", "%s cancela la competencia."},
+    {"you share the first place", "compartes el primer puesto"},
+    {"you are placed %d of %d", "quedas en el puesto %d de %d"},
+    {"%s is out of the contest; the others play on.", "%s queda fuera de la competencia; los demás siguen."},
+    {"%s joins the contest too.", "%s también entra en la competencia."},
+    {"%s's contest has started or is full.", "La competencia de %s ya empezó o está completa."},
     {"The contest is off: a mission started.", "Competencia cancelada: empezó una misión."},
     {"The contest is off: you did not start playing in 3 minutes.",
      "Competencia cancelada: no empezaste a jugar en 3 minutos."},
@@ -873,6 +877,18 @@ const Pair kTexts[] = {
     {"You cannot go anywhere right now.", "Ahora no puedes ir a ninguna parte."},
     {"There is no ground there.", "Ahí no hay suelo."},
     {"You went to %.1f %.1f %.1f.", "Fuiste a %.1f %.1f %.1f."},
+    {"You went to %s.", "Fuiste a: %s."},
+    {"Mark a place on the map first (the pause menu).", "Primero marca un punto en el mapa (menú de pausa)."},
+    {"the mark on the map", "la marca del mapa"},
+    {"Quick travel: /tpq and a number. %s.", "Viaje rápido: /tpq y un número. %s."},
+    {"Grove Street", "Grove Street"},
+    {"Los Santos airport hangar", "hangar del aeropuerto de Los Santos"},
+    {"San Fierro airport hangar", "hangar del aeropuerto de San Fierro"},
+    {"TransFender in Los Santos", "TransFender de Los Santos"},
+    {"TransFender in San Fierro", "TransFender de San Fierro"},
+    {"TransFender in Las Venturas", "TransFender de Las Venturas"},
+    {"Loco Low Co.", "Loco Low Co."},
+    {"Wheel Arch Angels", "Wheel Arch Angels"},
     {"%s asks you over", "%s te pide que vayas"},
     {"%s asks to come over", "%s pide ir contigo"},
     // Voice.cpp
@@ -984,6 +1000,10 @@ const Pair kTexts[] = {
     {"Group panel", "Panel de grupo"},
     {"shown", "visible"},
     {"hidden", "oculto"},
+    {"Ambient life", "Vida ambiental"},
+    {"low", "baja"},
+    {"medium", "media"},
+    {"high", "alta"},
     {"Lost connection", "Si se corta"},
     {"get back in by itself", "volver a entrar solo"},
     {"stay out", "no volver a entrar"},
@@ -1154,6 +1174,8 @@ const Pair kTexts[] = {
     {"YOU WIN", "GANASTE"},
     {"YOU LOSE", "PERDISTE"},
     {"A DRAW", "EMPATE"},
+    {"PLACE %d OF %d", "PUESTO %d DE %d"},
+    {"SHARED WIN", "VICTORIA COMPARTIDA"},
     {"Contest · %s", "Competencia · %s"},
     {"Contest", "Competencia"},
 };
@@ -1194,6 +1216,8 @@ const Pair kServer[] = {
     {"F2: the players, their money, giving money", "F2: los jugadores, su dinero y dar dinero"},
     {"/goto x y z: go to that place on the map. Just /goto: where you are now",
      "/goto x y z: ir a ese punto del mapa. Solo /goto: dónde estás ahora"},
+    {"/tpm: to the mark on the map. /tpq <number or word>: quick travel (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Just /tpq: the list",
+     "/tpm: a la marca del mapa. /tpq <número o palabra>: viaje rápido (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Solo /tpq: la lista"},
     {"U: animations. F4: skins. F10: the emote wheel", "U: animaciones. F4: skins. F10: rueda de gestos"},
     {"[%d] %s%s, ping %u ms, %s", "[%d] %s%s, ping %u ms, %s"},
     {"in the menu", "en el menú"},

@@ -1189,6 +1189,10 @@ void Vehicles::KeepLocal(CVehicle* v) {
     LOGD("Vehicle %d (model %d) of the police impound or another mod's script stays this game's", GetVehicleRef(v), (int)v->ModelIndex());
 }
 
+void Vehicles::ReleaseLocal(CVehicle* v) {
+    if (v && m_local.erase(GetVehicleRef(v))) LOGI("Vehicle %d (model %d) taken by our player: networked as any other", GetVehicleRef(v), (int)v->ModelIndex());
+}
+
 // The car the player came in waits outside while the player is in an interior. An interior lies kilometres from its
 // door (CCarCtrl::PossiblyRemoveVehicle measures on the map), so the game dropped the car, or handed it to the other
 // player's game as an ordinary car that went as soon as that player got far too: both found nothing outside.

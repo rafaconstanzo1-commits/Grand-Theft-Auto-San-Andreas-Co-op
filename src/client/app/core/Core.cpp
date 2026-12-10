@@ -335,8 +335,8 @@ void HandleChatSubmit(const std::string& text) {
         return;
     }
     if (Net().Online()) Net().SendChat(text), anims::ChatGesture();
-    else ui::TheChat().AddError(TR("Вы не подключены. Окно SA:COOP открывается клавишей F9.",
-                                   "You are not connected. Press F9 to open the SA:COOP window."));
+    else ui::TheChat().AddError(Format(TR("Вы не подключены. Окно %s открывается клавишей F9.",
+                                          "You are not connected. Press F9 to open the %s window."), COOP_NAME));
 }
 
 void CommonFrame() {
@@ -404,7 +404,7 @@ void WriteDefaultConfig(const std::wstring& path) {
     WORD windows = PRIMARYLANGID(GetUserDefaultUILanguage());  // a new install speaks the language of Windows
     bool ru = windows == LANG_RUSSIAN, es = windows == LANG_SPANISH;
     std::string text =
-        std::string("; Настройки SA:COOP (файл в кодировке UTF-8). Ник, адрес и пароль проще менять в игре, в окне F9.\r\n"
+        std::string("; Настройки " COOP_NAME " (файл в кодировке UTF-8). Ник, адрес и пароль проще менять в игре, в окне F9.\r\n"
                     "\r\n"
                     "[player]\r\n"
                     "; Ник: до 20 символов (буквы, цифры, знаки _-.[])\r\n") +
@@ -879,16 +879,18 @@ void Init(void* hModule) {
     if (std::wstring under = ModuleDir() + L"modloader\\"; !_wcsnicmp(coopDir.c_str(), under.c_str(), under.size())) {
         LOGE("SA:COOP lies in the modloader folder (%s): modloader takes its files for the game's. The game is closed.",
              WideToUtf8(coopDir).c_str());
-        MessageBoxW(nullptr,
-                    TR(L"SA:COOP лежит в папке modloader. Так игра вылетает при загрузке: modloader принимает файлы мода "
+        wchar_t text[1024];
+        swprintf(text, std::size(text),
+                    TR(L"%hs лежит в папке modloader. Так игра вылетает при загрузке: modloader принимает файлы мода "
                        L"за файлы игры.\n\n"
                        L"Перенесите coop.asi и папку coop в папку игры, рядом с gta_sa.exe.\n\n"
                        L"Игра сейчас закроется.",
-                       L"SA:COOP is inside the modloader folder. The game crashes on loading this way: modloader takes "
+                       L"%hs is inside the modloader folder. The game crashes on loading this way: modloader takes "
                        L"the mod's files for the game's own.\n\n"
                        L"Move coop.asi and the coop folder into the game folder, next to gta_sa.exe.\n\n"
                        L"The game will close now."),
-                    L"SA:COOP", MB_ICONWARNING);
+                    COOP_NAME);
+        MessageBoxW(nullptr, text, L"" COOP_NAME, MB_ICONWARNING);
         TerminateProcess(GetCurrentProcess(), 0);
         return;
     }
@@ -906,16 +908,18 @@ void Init(void* hModule) {
     // 1.0 US signature (both HOODLUM and "compact" executables share all addresses)
     if (*(uint32_t*)0x82457C != 0x94BF) {
         LOGE("Unsupported gta_sa.exe (size %u). SA:COOP requires GTA SA 1.0 US.", (unsigned)fad.nFileSizeLow);
-        MessageBoxW(nullptr,
-                    TR(L"SA:COOP работает только с GTA San Andreas версии 1.0 US.\n"
+        wchar_t text[1024];
+        swprintf(text, std::size(text),
+                    TR(L"%hs работает только с GTA San Andreas версии 1.0 US.\n"
                        L"Если игра из Steam или Rockstar Games Launcher, откатите её до 1.0 US\n"
                        L"программой GTA SA Downgrader.\n\n"
                        L"Пока мод выключен.",
-                       L"SA:COOP works only with GTA San Andreas 1.0 US.\n"
+                       L"%hs works only with GTA San Andreas 1.0 US.\n"
                        L"If your game comes from Steam or the Rockstar Games Launcher, downgrade it to 1.0 US\n"
                        L"with GTA SA Downgrader.\n\n"
                        L"The mod stays off for now."),
-                    L"SA:COOP", MB_ICONWARNING);
+                    COOP_NAME);
+        MessageBoxW(nullptr, text, L"" COOP_NAME, MB_ICONWARNING);
         return;
     }
 

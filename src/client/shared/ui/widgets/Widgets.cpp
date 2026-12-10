@@ -23,8 +23,8 @@ size_t g_caret = std::string::npos;
 uint64_t g_caretTime = 0;
 std::string g_dragged;  // id of the slider held
 
-constexpr uint32_t kPanelBg = 0xFF000000;
-constexpr uint32_t kFieldBg = 0xFF090C10;
+constexpr uint32_t kPanelBg = kSaPanel;
+constexpr uint32_t kFieldBg = kSaField;
 
 bool Hover(float x, float y, float w, float h) {
     auto& st = In().State();
@@ -69,6 +69,7 @@ float Panel(float x, float y, float w, float h, const char* asciiTitle) {
     float s = g.Scale();
     g.Rect(x, y, w, h, Background(kPanelBg));
     g.RectOutline(x, y, w, h, kSaLine, std::max(1.0f, s));
+    g.Rect(x, y, w, std::max(2.0f, 3 * s), Background(kSaBlue));  // the header's bar in the accent, at the window's opacity
     // the title in the game's gothic font, like "Main Menu" on the game's own pages
     float th = 58 * s;
     g.GameText(GAME_FONT_GOTHIC, x + 52 * s, y + 16 * s, asciiTitle, th, kSaBlue);
@@ -86,7 +87,7 @@ static bool MenuItem(float x, float y, float w, float h, FontId font, const std:
     bool hover = enabled && Hover(x, y, w, h);
     bool lit = enabled && (selected || hover);
     float tx = x + (w - g.TextWidth(font, label)) * 0.5f, ty = y + (h - g.LineHeight(font)) * 0.5f;
-    g.Text(font, tx, ty, label, !enabled ? 0xFF353F4A : lit ? kSaBlue : kSaSlate, TEXT_SHADOW);
+    g.Text(font, tx, ty, label, !enabled ? kSaOff : lit ? kSaBlue : kSaSlate, TEXT_SHADOW);
     return hover && In().State().lmbPressed;
 }
 
@@ -239,7 +240,7 @@ bool Slider(const char* id, float x, float y, float w, float h, float& value, fl
     if (held && st.lmb && span > 0.0f) value = lo + (hi - lo) * std::clamp((st.mouseX - x - knob * 0.5f) / span, 0.0f, 1.0f);
     if (done) g_dragged.clear();
     float at = span * std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f), bar = 6 * s, by = y + (h - bar) * 0.5f;
-    g.Rect(x, by, w, bar, 0xFF141A21);
+    g.Rect(x, by, w, bar, kSaTrack);
     g.Rect(x, by, at, bar, kSaSlate);
     g.Rect(x + at, y, knob, h, held || hover ? kSaBlue : kSaMuted);
     return done;

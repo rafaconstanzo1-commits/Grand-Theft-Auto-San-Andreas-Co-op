@@ -57,6 +57,7 @@ struct ClientConfig {
     bool nameTags = true;             // their names, health and armour over their heads (off for a blind shoot-out)
     bool partyHud = true;             // the other players' health and armour in a panel at the left edge
     bool gps = true;                  // the road route to the map target on the radar while driving
+    int livingWorld = 2;              // ambient life of the random people (features/living-world): 0 off, 1 low, 2 medium, 3 high
 
     float menuOpacity = 1.0f;         // how solid the mod's windows are: 0.25 to 1, the background only
 

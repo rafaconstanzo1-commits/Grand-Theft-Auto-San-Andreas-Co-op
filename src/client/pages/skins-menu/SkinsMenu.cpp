@@ -227,7 +227,7 @@ void RenderSkinsMenu() {
         for (wchar_t c : st.chars)
             if (g_find.size() < 32 && (c != L' ' || !g_find.empty())) g_find += c, g_findSel = g_scroll = 0, g_view = 0.0f;
     bool finding = !g_find.empty();
-    g.Rect(findX, findY, findW, findH, 0xFF090C10);
+    g.Rect(findX, findY, findW, findH, w::kSaField);
     g.RectOutline(findX, findY, findW, findH, finding ? kSaBlue : kSaLine, std::max(1.0f, s));
     if (finding) {
         g.TextW(FONT_NORMAL, findX + 10 * s, findY + (findH - lh) * 0.5f, g_find, 0xFFFFFFFF, 0);
@@ -307,14 +307,14 @@ void RenderSkinsMenu() {
         }
         int i = rows[r];
         bool hover = Hovered(cx, ry, listW, rowH) && Hovered(cx, cy, listW, listH);
-        g.Rect(cx, ry, listW, rowH - 3 * s, i == sel ? 0xFF16202A : hover ? 0xFF10161D : 0xFF090C10);
+        g.Rect(cx, ry, listW, rowH - 3 * s, i == sel ? w::kSaRowLit : hover ? 0xFF10161D : w::kSaField);
         bool own = !items[i]->file.empty();
         if (!own) g.Text(FONT_SMALL, cx + 58 * s, ry + (rowH - sh) * 0.5f, std::to_string(items[i]->model), kSaMuted, TEXT_RIGHT);
         bool favourite = skins::IsFavourite(*items[i]);
         float starW = 40 * s, starX = cx + listW - starW - 6 * s;
         bool onStar = hover && Hovered(starX, ry, starW, rowH);
         if (favourite || hover || i == sel)
-            g.Text(FONT_NORMAL, starX + starW * 0.5f, ry + (rowH - lh) * 0.5f, kStarIconUtf8, favourite ? kGold : onStar ? kText : 0xFF353F4A,
+            g.Text(FONT_NORMAL, starX + starW * 0.5f, ry + (rowH - lh) * 0.5f, kStarIconUtf8, favourite ? kGold : onStar ? kText : w::kSaOff,
                    TEXT_CENTER);
         std::string label = items[i]->name + (skins::IsChosen(*items[i]) ? TR(" · надет", " · worn") : "");
         float lx = cx + (own ? 18 : 74) * s;

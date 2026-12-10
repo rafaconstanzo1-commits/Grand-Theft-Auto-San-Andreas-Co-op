@@ -73,7 +73,7 @@ void Icon(cars::Kind kind, float x, float y, float size, uint32_t argb) {
 void Plate(float x, float y, float w, float h, const std::string& text) {
     auto& g = Gfx();
     g.Rect(x, y, w, h, 0xFFE8E8E0);
-    g.RectOutline(x, y, w, h, 0xFF26303B, std::max(1.0f, g.Scale()));
+    g.RectOutline(x, y, w, h, w::kSaLine, std::max(1.0f, g.Scale()));
     g.Text(FONT_SMALL, x + w * 0.5f, y + (h - g.LineHeight(FONT_SMALL)) * 0.5f, text, 0xFF1C2B6B, TEXT_CENTER);
 }
 
@@ -123,7 +123,7 @@ void Ask(float s) {
         for (int i = first; i < first + places; ++i) {
             cars::Info c = cars::Get(i);
             bool hover = Hovered(cx, cy, cw, rowH), chosen = g_replace == i;
-            g.Rect(cx, cy, cw, rowH, chosen ? 0xFF16202A : 0xFF090C10);
+            g.Rect(cx, cy, cw, rowH, chosen ? w::kSaRowLit : w::kSaField);
             if (chosen || hover) g.RectOutline(cx, cy, cw, rowH, chosen ? kSaBlue : kSaLine, std::max(1.0f, s));
             float is = rowH - 14 * s;
             Icon(c.kind, cx + 12 * s, cy + 7 * s, is, chosen ? kSaBlue : kSaMuted);
@@ -162,9 +162,9 @@ void Ours(float cx, float& cy, float cw, float s) {
             g.Text(FONT_SMALL, cx, cy, TR("Авиация: ангары аэропортов и Вердант-Медоус; вертолёты и на любой площадке", "Aircraft: the airports' hangars and Verdant Meadows; helicopters on any helipad too"), kSaMuted, TEXT_SHADOW);
             cy += sh + 6 * s;
         }
-        g.Rect(cx, cy, cw, rowH, 0xFF090C10);
+        g.Rect(cx, cy, cw, rowH, w::kSaField);
         if (c.state == cars::State::Empty) {
-            g.Text(FONT_NORMAL, cx + 16 * s, cy + (rowH - lh) * 0.5f, TR("Свободное место", "Free place"), 0xFF4A5A6B, TEXT_SHADOW);
+            g.Text(FONT_NORMAL, cx + 16 * s, cy + (rowH - lh) * 0.5f, TR("Свободное место", "Free place"), w::kSaSlate, TEXT_SHADOW);
             cy += rowH + 6 * s;
             continue;
         }
@@ -292,7 +292,7 @@ void Every(float cx, float& cy, float cw, float bottom, float s) {
             const cars::Model& m = *found[(size_t)(r * kColumns + c)];
             float x = cx + (float)c * (colW + 8 * s);
             bool hover = Hovered(x, cy, colW, rowH);
-            g.Rect(x, cy, colW, rowH, hover ? 0xFF16202A : 0xFF090C10);
+            g.Rect(x, cy, colW, rowH, hover ? w::kSaRowLit : w::kSaField);
             if (hover) g.RectOutline(x, cy, colW, rowH, kSaBlue, std::max(1.0f, s));
             Icon(m.kind, x + 8 * s, cy + (rowH - 20 * s) * 0.5f, 20 * s, hover ? kSaBlue : kSaMuted);
             g.Text(FONT_NORMAL, x + 38 * s, cy + (rowH - lh) * 0.5f, m.name, hover ? 0xFFFFFFFF : kText, TEXT_SHADOW);
@@ -307,7 +307,7 @@ void Every(float cx, float& cy, float cw, float bottom, float s) {
     if (found.empty()) g.Text(FONT_SMALL, cx, cy, TR("Ничего не найдено.", "Nothing found."), kSaMuted, TEXT_SHADOW);
     if (rows > shown) {
         float full = (float)shown * (rowH + 4 * s), part = full * (float)shown / (float)rows;
-        g.Rect(cx + cw - bar * 0.5f, top, bar * 0.5f, full, 0xFF141A21);
+        g.Rect(cx + cw - bar * 0.5f, top, bar * 0.5f, full, w::kSaTrack);
         g.Rect(cx + cw - bar * 0.5f, top + (full - part) * (float)g_scroll / (float)(rows - shown), bar * 0.5f, part, kSaMuted);
     }
     cy = bottom;

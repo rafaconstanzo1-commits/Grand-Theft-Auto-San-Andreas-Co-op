@@ -239,9 +239,11 @@ enum MsgId : uint8_t {
                               // u8 1 on (0 off), u8 kind, u16 id, u16 car, vec3 offset, i32 heading, f32 range, i32 weapon
     G_MARK_COLOUR = 173,      // reliable: str the colour the sender chose for its own mark on the others' radar (white, red,
                               // green, blue, yellow, RRGGBB; empty: the allies' blue), on a change and every 15 s
-    G_CONTEST = 174,          // reliable: a side activity as a contest: u8 op (1 call, 2 accept, 3 decline, 4 state, 5
-                              // cancel), u8 to (a player, 255 all), u8 activity, i32 variant (the race), the sender's run: u8
-                              // state (0 not started, 1 playing, 2 done), u8 ok, i32 value, i32 place; u8 why (decline, cancel)
+    G_CONTEST = 174,          // reliable: a side activity as a contest of 2 to 4: u8 op (1 call, 2 accept, 3 decline, 4
+                              // state, 5 cancel, 6 joined), u8 to (a player, 255 all), u8 activity, i32 variant (the race),
+                              // the sender's run: u8 state (0 not started, 1 playing, 2 done), u8 ok, i32 value, i32 place;
+                              // u8 why (decline, cancel; joined: the player who joined), u8 the contest's caller (since
+                              // 12.09, absent before: the reader takes the sender)
     G_POOL = 175,             // pool for two (POOL2's two-player mode across games, Pool.cpp): u8 op, u8 to; 1 start, 2 end,
                               // 3 fail u8 (0 the owner's game started alone, 1 it left the table), 7 result u8 (0 owner won,
                               // 1 the second player): reliable, each with its u8. 9 stake i32 (owner: its bet; second

@@ -95,19 +95,21 @@ const char* AirportName(int i) {
 // metres off it). Any keeps one landed on its middle, and one comes out on the middle of the nearest. Las Venturas has none
 // on the ground: the place at its airport where the game parks its Leviathan stands for one.
 constexpr float kPadRadius = 6.0f;  // landed this near its middle (the ring of its sign)
+// One table for both: where a helicopter is kept is where one comes out, its sign and its mark on the map
 struct Pad {
     const char* log;
     Spot spot;
+    bool roof;  // reached by its marker in the street (kRoofs), whose own H is its mark on the map
 };
 constexpr Pad kPads[] = {
-    {"Los Santos airport", {1765.0f, -2286.3f, 25.93f, 0}},
-    {"San Fierro airport", {-1224.5f, -10.9f, 13.15f, 45}},
-    {"Bayside marina", {-2228.0f, 2326.4f, 6.55f, 0}},
-    {"Verdant Meadows", {364.4f, 2537.0f, 15.51f, 0}},
-    {"Las Venturas airport", {1287.0f, 1450.0f, 9.81f, 270}},
-    {"Los Santos library tower", {1544.4f, -1353.4f, 328.47f, 90}},
-    {"Las Venturas tower", {2093.4f, 2415.4f, 73.58f, 0}},
-    {"K.A.C.C.", {2618.1f, 2721.5f, 35.54f, 0}},
+    {"Los Santos airport", {1765.0f, -2286.3f, 25.93f, 0}, false},
+    {"San Fierro airport", {-1224.5f, -10.9f, 13.15f, 45}, false},
+    {"Bayside marina", {-2228.0f, 2326.4f, 6.55f, 0}, false},
+    {"Verdant Meadows", {364.4f, 2537.0f, 15.51f, 0}, false},
+    {"Las Venturas airport", {1287.0f, 1450.0f, 9.81f, 270}, false},
+    {"Los Santos library tower", {1544.4f, -1353.4f, 328.47f, 90}, true},
+    {"Las Venturas tower", {2093.4f, 2415.4f, 73.58f, 0}, true},
+    {"K.A.C.C.", {2618.1f, 2721.5f, 35.54f, 0}, true},
 };
 const char* PadName(int i) {
     switch (i) {
@@ -510,26 +512,43 @@ int NearestPad(const CVector& me) {
 bool InZone(const Zone& z, const CVector& p) {
     return std::fabs(p.x - z.x) <= z.halfX && std::fabs(p.y - z.y) <= z.halfY && std::fabs(p.z - z.z) < 6.0f;
 }
-bool KeptAt(CVehicle* v) {
-    CVector p = v->GetPosition();
-    for (const Zone& z : kZones)
-        if (InZone(z, p)) return true;
-    if (KindOf(v->ModelIndex()) != KIND_HELI) return false;
+bool OnPad(const CVector& p) {
     for (const Pad& pad : kPads)
         if (std::hypot(p.x - pad.spot.x, p.y - pad.spot.y) < kPadRadius && std::fabs(p.z - pad.spot.z) < 5.0f) return true;
     return false;
 }
-
-// the workshop: the two zones and the two hangars with a door (44 Las Venturas airport, 45 Verdant Meadows)
-bool AtWorkshop(const CVector& p) {
+bool KeptAt(CVehicle* v) {
+    CVector p = v->GetPosition();
     for (const Zone& z : kZones)
         if (InZone(z, p)) return true;
+    return KindOf(v->ModelIndex()) == KIND_HELI && OnPad(p);
+}
+
+// the two hangars with a door (44 Las Venturas airport, 45 Verdant Meadows)
+template <class F>
+void ForHangars(F&& f) {
     for (int i = 0; i < 50 && i < Ref<int32_t>(0x96C024); ++i) {  // CGarages::NumGarages
         void* g = (void*)(0x96C048 + (uintptr_t)i * 0xD8);         // CGarages::aGarages
         uint8_t type = Field<uint8_t>(g, 0x4C);                    // CGarage::m_nType
-        if ((type == 44 || type == 45) && CallMethod<0x448740, bool>(g, p)) return true;  // CGarage::IsPointInsideGarage
+        if (type == 44 || type == 45) f(g, type);
     }
-    return false;
+}
+bool InHangar(const CVector& p) {
+    bool in = false;
+    ForHangars([&](void* g, uint8_t) { in = in || CallMethod<0x448740, bool>(g, p); });  // CGarage::IsPointInsideGarage
+    return in;
+}
+// the middle of a hangar's floor: its box's corners (m_fLeftCoord, m_fRightCoord, m_fFrontCoord, m_fBackCoord)
+CVector HangarMiddle(void* g) {
+    return {(Field<float>(g, 0x28) + Field<float>(g, 0x2C)) * 0.5f, (Field<float>(g, 0x30) + Field<float>(g, 0x34)) * 0.5f,
+            Field<CVector>(g, 0).z};
+}
+
+// the workshop: the two zones and the two hangars with a door; for a helicopter, any helipad too
+bool AtWorkshop(const CVector& p, bool heli) {
+    for (const Zone& z : kZones)
+        if (InZone(z, p)) return true;
+    return InHangar(p) || (heli && OnPad(p));
 }
 
 // next to the player, for the free spawner (as Players::VehicleBeside, by the vehicle's size)
@@ -789,7 +808,9 @@ void StepPads(CPlayerPed* me) {
     if (CVehicle* in = me->InVehicle() ? me->Vehicle() : nullptr; in && in->Driver() == me && IsAircraft(KindOf(in->ModelIndex()))) {
         int handle = GetVehicleRef(in);
         bool ours = in == OutCar();
-        if (!Landed(in) || !KeptAt(in) || me->AreaCode() != 0 || Hindered(me) || (!ours && (!Offerable(in) && !OnlyMe(in, me)))) {
+        // ours stopped inside a hangar with a door opens the window too: its door keeps it, the window paints it
+        bool here = KeptAt(in) || (ours && InHangar(in->GetPosition()));
+        if (!Landed(in) || !here || me->AreaCode() != 0 || Hindered(me) || (!ours && (!Offerable(in) && !OnlyMe(in, me)))) {
             g_landedAsk = -1, g_padSince = 0;
             return;
         }
@@ -851,6 +872,17 @@ void PlaceSigns(CPlayerPed* me) {
     for (const Zone& z : kZones) sign(z.x, z.y, z.z, 10.0f);
     for (const Pad& p : kPads)
         sign(p.spot.x, p.spot.y, p.spot.z, kPadRadius);
+    // the hangars with a door: the middle of their floor, where ours stops for the window. Their box's z lies under the floor
+    // (measured: 0.84 m at Las Venturas, 0.33 m at Verdant Meadows), so on the ground under the roof, looked for from just above
+    ForHangars([&](void* g, uint8_t) {
+        CVector m = HangarMiddle(g);
+        if (std::hypot(m.x - at.x, m.y - at.y) < 200.0f) {
+            bool found = false;
+            float z = Call<0x5696C0, float>(m.x, m.y, m.z + 3.0f, &found, (CEntity**)nullptr);  // CWorld::FindGroundZFor3DCoord
+            if (found && z > m.z - 1.0f && z < m.z + 3.0f) m.z = z;
+        }
+        sign(m.x, m.y, m.z, 8.0f);
+    });
     // the roofs' ways up and down: yellow, as the game's doors
     for (const RoofLink& l : kRoofs)
         for (const Spot* s : {&l.roof, &l.street}) {
@@ -1368,6 +1400,7 @@ constexpr uint16_t kRoofIcon[16] = {0x0000, 0x0000, 0x1C38, 0x1C38, 0x1C38, 0x1C
 constexpr int kRoofMark = KIND_COUNT;  // its place among the kinds in MarkOf's pictures
 const CRGBA kOrphanColour{150, 150, 150, 255};  // the vehicle of a player who left: nobody's colour
 const CRGBA kRoofColour{255, 220, 0, 255};
+const CRGBA kPadColour{70, 170, 255, 255};  // the helipads on the ground: the light blue of their sign
 
 constexpr int kMarkSprite = 41;               // RADAR_SPRITE_WAYPOINT: its slot holds our picture while it is drawn
 constexpr uintptr_t kBlipSprites = 0xBAA250;  // CRadar::RadarBlipSprites: CSprite2d, its RwTexture* alone
@@ -1497,13 +1530,19 @@ void DrawHangars() {
         if (!Locked(p)) DrawIn(kPlaneSprite, nullptr, p, false);
     };
     for (const Zone& z : kZones) mark({z.x, z.y, z.z});
-    for (int i = 0; i < 50 && i < Ref<int32_t>(0x96C024); ++i) {
-        void* g = (void*)(0x96C048 + (uintptr_t)i * 0xD8);
-        if (Field<uint8_t>(g, 0x4C) != 44) continue;
-        // CGarage: its box's corners (m_fLeftCoord, m_fRightCoord, m_fFrontCoord, m_fBackCoord)
-        mark({(Field<float>(g, 0x28) + Field<float>(g, 0x2C)) * 0.5f, (Field<float>(g, 0x30) + Field<float>(g, 0x34)) * 0.5f, Field<CVector>(g, 0).z});
-    }
+    ForHangars([&](void* g, uint8_t type) {
+        if (type == 44) mark(HangarMiddle(g));
+    });
     mark({kVerdantHangar[0], kVerdantHangar[1], kVerdantHangar[2]});
+}
+
+// the helipads on the ground: an H in the light blue of their sign (those on roofs show the way up instead)
+void DrawPads() {
+    for (const Pad& p : kPads) {
+        CVector at{p.spot.x, p.spot.y, p.spot.z};
+        if (!p.roof && !Locked(at))
+            if (void* mark = MarkOf(kRoofMark, kPadColour)) DrawIn(kMarkSprite, mark, at, false);
+    }
 }
 }  // namespace
 
@@ -1513,6 +1552,7 @@ void DrawMarks() {
     if (!core::IsPlayerReady()) return;
     CPlayerPed* me = FindPlayerPed(0);
     DrawHangars();
+    DrawPads();
     DrawRoofs();
     if (Cfg().partnerCars && Net().Online()) {
         for (auto& [id, t] : g_theirs)
@@ -1672,7 +1712,7 @@ bool CanTune(int slot) {
     CPlayerPed* me = FindPlayerPed(0);
     if (me->InVehicle() && me->Vehicle() != v) return false;
     if ((v->Driver() && v->Driver() != me) || (v->GetPosition() - me->GetPosition()).Length() > 40.0f) return false;
-    return AtWorkshop(v->GetPosition());
+    return AtWorkshop(v->GetPosition(), KindOf(v->ModelIndex()) == KIND_HELI);
 }
 int Colour(int slot, int which) {
     CVehicle* v = CanTune(slot) ? OutCar() : nullptr;

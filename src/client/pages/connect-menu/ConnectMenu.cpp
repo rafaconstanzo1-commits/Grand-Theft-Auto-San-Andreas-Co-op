@@ -129,7 +129,7 @@ bool KeyField(float x, float y, float w, float h, const std::string& text, bool 
     auto& g = Gfx();
     auto& st = In().State();
     bool hover = st.mouseX >= x && st.mouseX < x + w && st.mouseY >= y && st.mouseY < y + h;
-    g.Rect(x, y, w, h, waiting ? 0xFF16202A : 0xFF0C1117);
+    g.Rect(x, y, w, h, waiting ? w::kSaRowLit : 0xFF0C1117);
     g.RectOutline(x, y, w, h, waiting || hover ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
     g.Text(FONT_NORMAL, x + w * 0.5f, y + (h - g.LineHeight(FONT_NORMAL)) * 0.5f, text, waiting ? kSaBlue : 0xFFFFFFFF,
            TEXT_CENTER | TEXT_SHADOW);
@@ -202,7 +202,7 @@ void RenderConnectMenu() {
 
     g.Rect(0, 0, g.Width(), g.Height(), w::Background(0x99000000));
     w::BeginFrame();
-    float cy = w::Panel(x, y, W, H, "SA:COOP") + 8 * s;
+    float cy = w::Panel(x, y, W, H, COOP_NAME) + 8 * s;
     float vx = x + W - 52 * s;
     g.Text(FONT_MENU_SMALL, vx, y + 36 * s, "v" COOP_VERSION_STR, kSaSlate, TEXT_RIGHT);
     // the language switch left of the version, the active one lit; the choice is saved at once
@@ -325,7 +325,7 @@ void RenderConnectMenu() {
             label(TR("Уровень микрофона", "Microphone level"));
             if (float level = VoiceMicLevel(); level >= 0.0f) {
                 float by2 = cy + (rowH - 10 * s) * 0.5f;
-                g.Rect(kx, by2, cx + cw - kx, 10 * s, 0xFF141A21);
+                g.Rect(kx, by2, cx + cw - kx, 10 * s, w::kSaTrack);
                 g.Rect(kx, by2, (cx + cw - kx) * level, 10 * s, level > 0.95f ? kSaRed : kSaGreen);
             } else {
                 g.Text(FONT_SMALL, cx + cw, cy + (rowH - sh) * 0.5f, TR("виден во время игры", "shown during a game"), kSaMuted, TEXT_RIGHT | TEXT_SHADOW);
@@ -346,6 +346,13 @@ void RenderConnectMenu() {
             next();
             label(TR("Транспорт напарников", "Partners' vehicles"));
             onOff("cars", cfg.partnerCars, TR("на карте", "on the map"), TR("скрыть", "hidden"));
+            next();
+            label(TR("Жизнь на улицах", "Ambient life"));
+            const char* life[] = {TR("выключено", "off"), TR("низкая", "low"), TR("средняя", "medium"), TR("высокая", "high")};
+            if (int d = w::Selector("living", sx, cy, cx + cw - sx, rowH, life[std::clamp(cfg.livingWorld, 0, 3)])) {
+                cfg.livingWorld = (std::clamp(cfg.livingWorld, 0, 3) + d + 4) % 4;
+                flow::SaveConnectSettings();
+            }
             next();
             label(TR("Обрыв связи", "Lost connection"));
             onOff("reconnect", cfg.reconnect, TR("возвращаться самому", "get back in by itself"), TR("не возвращаться", "stay out"));
@@ -397,7 +404,7 @@ void RenderConnectMenu() {
         cy += ch + 8 * s;
         auto row = [&](const std::string& name, bool isHost, uint32_t ping, bool me) {
             float rh = lh + 14 * s;
-            g.Rect(cx, cy, cw, rh, 0xFF090C10);
+            g.Rect(cx, cy, cw, rh, w::kSaField);
             g.Text(FONT_NORMAL, cx + 14 * s, cy + 7 * s, me ? name + TR(" (вы)", " (you)") : name, me ? 0xFFFFFFFF : kText,
                    TEXT_SHADOW);
             g.Text(FONT_MENU_SMALL, cx + cw * 0.55f, cy + (rh - ch) * 0.5f, isHost ? TR("хост", "host") : TR("напарник", "partner"),
@@ -429,7 +436,7 @@ void RenderConnectMenu() {
         cy += std::max(0.0f, (bodyBottom - cy - (mh * 2 + 18 * s + barH + 16 * s + sh)) * 0.5f);
         para(flow::StatusText(), kSaBlue, FONT_MENU, true);
         cy += 18 * s;
-        g.Rect(cx, cy, cw, barH, 0xFF141A21);
+        g.Rect(cx, cy, cw, barH, w::kSaTrack);
         float p = phase == flow::Phase::WaitingWorld ? net.WorldProgress() : -1.0f;
         if (p >= 0) {
             g.Rect(cx, cy, cw * std::clamp(p, 0.0f, 1.0f), barH, kSaBlue);
@@ -484,7 +491,7 @@ void RenderConnectMenu() {
             caption(cx, TR("Сохранение", "Save"));
             cy += ch + 6 * s;
             if (inGame) {
-                g.Rect(cx, cy, cw, rowH, 0xFF090C10);
+                g.Rect(cx, cy, cw, rowH, w::kSaField);
                 g.Text(FONT_NORMAL, cx + 12 * s, cy + (rowH - lh) * 0.5f, TR("Текущая игра", "Current game"), kText, TEXT_SHADOW);
             } else {
                 int d = w::Selector("slot", cx, cy, cw, rowH, g_slots[g_slotIndex].title);

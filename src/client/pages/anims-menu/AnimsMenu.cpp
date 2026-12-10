@@ -223,7 +223,7 @@ void RenderAnimsMenu() {
         }
         int i = rows[r];
         bool hover = Hovered(cx, ry, listW, rowH) && Hovered(cx, cy, listW, listH);
-        g.Rect(cx, ry, listW, rowH - 3 * s, i == sel ? 0xFF16202A : hover ? 0xFF10161D : 0xFF090C10);
+        g.Rect(cx, ry, listW, rowH - 3 * s, i == sel ? w::kSaRowLit : hover ? 0xFF10161D : w::kSaField);
         g.Text(FONT_SMALL, cx + 58 * s, ry + (rowH - sh) * 0.5f, std::to_string(items[i]->id), kSaMuted, TEXT_RIGHT);
         g.Text(FONT_NORMAL, cx + 74 * s, ry + (rowH - lh) * 0.5f, Fit(FONT_NORMAL, items[i]->name, listW - 90 * s),
                i == sel ? kSaBlue : kText, TEXT_SHADOW);

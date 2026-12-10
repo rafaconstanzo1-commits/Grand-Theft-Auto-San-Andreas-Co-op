@@ -254,6 +254,9 @@ def assemble_dist(debug):
             dst = dist / f.relative_to(ROOT / "package")
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dst)
+    living = ROOT / "assets" / "living"  # the ambient life's props and animations (features/living-world)
+    if living.is_dir():
+        shutil.copytree(living, dist / "coop" / "assets" / "living")
     licenses = dist / "coop" / "licenses"  # the binaries carry ENet and MinHook: their notices go along
     licenses.mkdir()
     shutil.copy2(ROOT / "LICENSE", licenses / "SA-COOP.txt")

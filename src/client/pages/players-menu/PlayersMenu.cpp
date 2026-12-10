@@ -94,7 +94,7 @@ bool Hovered(float x, float y, float w, float h) {
 bool MoneyButton(float x, float y, float size, bool enabled) {
     auto& g = Gfx();
     bool hover = enabled && Hovered(x, y, size, size);
-    g.Rect(x, y, size, size, hover ? 0xFF16202A : 0xFF0C1117);
+    g.Rect(x, y, size, size, hover ? w::kSaRowLit : 0xFF0C1117);
     g.RectOutline(x, y, size, size, hover ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
     float th = size * 0.68f;
     g.GameText(GAME_FONT_PRICEDOWN, x + size * 0.5f, y + (size - th) * 0.5f, "$", th,
@@ -106,7 +106,7 @@ bool MoneyButton(float x, float y, float size, bool enabled) {
 bool GunButton(float x, float y, float size, bool enabled) {
     auto& g = Gfx();
     bool hover = enabled && Hovered(x, y, size, size);
-    g.Rect(x, y, size, size, hover ? 0xFF16202A : 0xFF0C1117);
+    g.Rect(x, y, size, size, hover ? w::kSaRowLit : 0xFF0C1117);
     g.RectOutline(x, y, size, size, hover ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
     uint32_t c = !enabled ? 0xFF3A4450 : hover ? 0xFFFFFFFF : 0xFFC8D0DA;
     float u = size / 16.0f;
@@ -120,7 +120,7 @@ bool GunButton(float x, float y, float size, bool enabled) {
 bool GoButton(float x, float y, float size, bool enabled, bool left) {
     auto& g = Gfx();
     bool hover = enabled && Hovered(x, y, size, size);
-    g.Rect(x, y, size, size, hover ? 0xFF16202A : 0xFF0C1117);
+    g.Rect(x, y, size, size, hover ? w::kSaRowLit : 0xFF0C1117);
     g.RectOutline(x, y, size, size, hover ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
     uint32_t c = !enabled ? 0xFF3A4450 : hover ? 0xFFFFFFFF : 0xFFC8D0DA;
     float u = size / 16.0f;
@@ -136,7 +136,7 @@ bool GoButton(float x, float y, float size, bool enabled, bool left) {
 bool VoiceButton(float x, float y, float size, bool muted, bool open) {
     auto& g = Gfx();
     bool hover = Hovered(x, y, size, size);
-    g.Rect(x, y, size, size, hover || open ? 0xFF16202A : 0xFF0C1117);
+    g.Rect(x, y, size, size, hover || open ? w::kSaRowLit : 0xFF0C1117);
     g.RectOutline(x, y, size, size, hover || open ? kSaBlue : kSaLine, std::max(1.0f, g.Scale()));
     uint32_t c = muted ? kSaRed : hover ? 0xFFFFFFFF : 0xFFC8D0DA;
     float u = size / 16.0f;
@@ -268,7 +268,7 @@ void RenderPlayersMenu() {
     g.Text(FONT_MENU_SMALL, colPing, cy, TR("Пинг", "Ping"), kSaMuted, TEXT_RIGHT);
     cy += ch + 8 * s;
     auto row = [&](uint8_t id, const std::string& name, bool isHost, uint32_t ping, bool me) {
-        g.Rect(cx, cy, cw, rowH, 0xFF090C10);
+        g.Rect(cx, cy, cw, rowH, w::kSaField);
         float ty = cy + (rowH - lh) * 0.5f;
         bool talking = me ? VoiceIsTransmitting() : VoiceIsSpeaking(id);
         std::string shown = (talking ? TalkingMark() : std::string()) + label(id, name) + (me ? TR(" (вы)", " (you)") : "");
@@ -310,7 +310,7 @@ void RenderPlayersMenu() {
         for (size_t c = 0; c < nCols; ++c) g.Text(FONT_SMALL, right[c], cy, StatHead((int)c), kSaMuted, TEXT_RIGHT | TEXT_SHADOW);
         cy += sh + 8 * s;
         for (auto& [id, name] : who) {
-            g.Rect(cx, cy, cw, statRow - 2 * s, 0xFF090C10);
+            g.Rect(cx, cy, cw, statRow - 2 * s, w::kSaField);
             float ty = cy + (statRow - 2 * s - sh) * 0.5f;
             bool me = id == net.MyId();
             g.Text(FONT_SMALL, cx + 14 * s, ty, label(id, name), me ? 0xFFFFFFFF : kText, TEXT_SHADOW);

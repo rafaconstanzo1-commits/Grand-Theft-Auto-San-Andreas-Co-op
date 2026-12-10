@@ -99,7 +99,7 @@ void RenderEmoteWheel() {
         float a = (float)i * kPi / 4;
         float x = mx + std::sin(a) * rx - bw * 0.5f, y = my - std::cos(a) * ry - bh * 0.5f;
         const anims::Emote* e = SlotEmote(i);
-        g.Rect(x, y, bw, bh, w::Background(i == lit ? 0xFF16202A : 0xF0000000));
+        g.Rect(x, y, bw, bh, w::Background(i == lit ? w::kSaRowLit : 0xF0000000));
         g.RectOutline(x, y, bw, bh, i == lit ? w::kSaBlue : w::kSaLine, std::max(1.0f, (i == lit ? 2 : 1) * s));
         g.Text(FONT_SMALL, x + 12 * s, y + (bh - sh) * 0.5f, std::to_string(i + 1), w::kSaMuted, TEXT_SHADOW);
         std::wstring name = Widen(e ? e->name : std::string(TR("пусто", "empty")));

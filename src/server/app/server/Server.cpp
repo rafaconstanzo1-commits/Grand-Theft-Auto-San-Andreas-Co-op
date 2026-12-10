@@ -522,6 +522,10 @@ void Server::HandleCommand(Player* p, const std::string& text) {
         if (admin || m_cfg.partnerTeleport)
             reply(kColorServer, "/goto x y z: переместиться в эту точку карты. Просто /goto: где вы сейчас",
                   "/goto x y z: go to that place on the map. Just /goto: where you are now");
+        if (admin || m_cfg.partnerTeleport)
+            reply(kColorServer,
+                  "/tpm: к метке на карте. /tpq <номер или слово>: быстрое перемещение (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Просто /tpq: список",
+                  "/tpm: to the mark on the map. /tpq <number or word>: quick travel (grove, ls, sf, lv, vm, tfls, loco, tfsf, waa, tflv). Just /tpq: the list");
         reply(kColorServer, "U: анимации. F4: скины. F10: колесо эмоций", "U: animations. F4: skins. F10: the emote wheel");
     } else if (cmd == "players" || cmd == "status") {
         for (auto& o : m_players) {
