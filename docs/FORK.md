@@ -4,9 +4,6 @@ Este repositorio es un fork de [SA:COOP 0.3.5](https://github.com/Karimov-Akbar/
 GTA San Andreas. Mantiene todo lo del original (misiones de la historia juntos, sincronización de vehículos, peatones,
 voz, chat) y agrega lo siguiente. Las imágenes son capturas de las pruebas automáticas con dos juegos en el mismo PC.
 
-El detalle de cada función, las decisiones tomadas, los resultados de las pruebas y los problemas conocidos están en
-[HISTORIAL.md](../HISTORIAL.md).
-
 > Todos los jugadores necesitan esta versión del mod: los mensajes nuevos no los entiende el SA:COOP original.
 
 ## Español

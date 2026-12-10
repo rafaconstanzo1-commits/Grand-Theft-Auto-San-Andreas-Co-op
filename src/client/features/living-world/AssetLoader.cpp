@@ -28,7 +28,7 @@ struct Model {
     void* clump = nullptr;
     bool tried = false;
 };
-// The texture dictionaries are cut down to what these use (extract_living.py, HISTORIAL.md)
+// The texture dictionaries are cut down to what these use (extract_living.py)
 Model g_models[] = {
     {"case_peds", "living_case", BRIEFCASE},   {"case2_peds", "living_case", BRIEFCASE},
     {"case3_peds", "living_case", BRIEFCASE},  {"case11_peds", "living_case", BRIEFCASE},
