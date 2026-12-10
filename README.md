@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="SA:COOP" width="440">
-</p>
-
-<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
   <img src="https://img.shields.io/badge/GTA_San_Andreas-1.0_US-orange" alt="GTA San Andreas 1.0 US">
   <img src="https://img.shields.io/badge/idioma-espa%C3%B1ol-green" alt="En español">
