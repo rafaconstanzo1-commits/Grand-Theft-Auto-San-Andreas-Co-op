@@ -1,5 +1,5 @@
 #pragma once
-// The ambient life's own files (coop\assets\living\: HISTORIAL.md lists them): the props' models and textures and the IFP
+// The ambient life's own files (coop\assets\living\): the props' models and textures and the IFP
 // of their walks (Busy Pedestrians), the urban fauna's models and textures (Rats at the trash can, Birds). Nothing goes
 // into gta3.img or the model tables: each is a clump of our own read from memory as OwnSkins reads a skin (its textures
 // read into a CTxdStore slot made current, the slot emptied after, the textures held by the clump's materials), drawn

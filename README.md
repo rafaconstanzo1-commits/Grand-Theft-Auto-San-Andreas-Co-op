@@ -10,8 +10,7 @@ y juegan en el mismo mundo con personajes propios, con su propio dinero, habilid
 
 Este repositorio es un fork de [SA:COOP 0.3.5](https://github.com/Karimov-Akbar/sa-coop), publicado bajo licencia MIT.
 Conserva el juego cooperativo de la historia y suma mejoras de jugabilidad, conexión y sincronización. El resumen de
-las funciones con capturas está en [docs/FORK.md](docs/FORK.md), y el historial de cambios, decisiones y pruebas, en
-[HISTORIAL.md](HISTORIAL.md).
+las funciones con capturas está en [docs/FORK.md](docs/FORK.md).
 
 ![CJ y su compañero de chaqueta verde junto a un muro que acaban de grafitear](docs/images/hero.jpg)
 
@@ -489,8 +488,6 @@ sección `[debug]` quita todo lo que dibuja el mod: el chat, los nombres sobre l
   mod agrega con un ID nuevo solo lo ve el jugador que tiene ese mod.
 - CLEO, SilentPatch, el limit adjuster de fastman92 y el mod de primera persona (First Person Mod 3.0 de BoPoH) con
   skins propias funcionan. Cuando SA-MP inicia el juego, el mod se desactiva y no estorba.
-- Más limitaciones y problemas conocidos de lo agregado en este fork están en [HISTORIAL.md](HISTORIAL.md).
-
 ## Errores e ideas
 
 Los errores, crashes e ideas se reportan en los [Issues](../../issues) de este repositorio: qué pasó, cómo repetirlo,
